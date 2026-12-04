@@ -106,7 +106,8 @@ for (const codec of ["avif", "webp"]) {
     version: "0.20.3",
     sha512: "sha512-JWSJtOCvsi2SntoiA7IjQpOGKo0pa/qk7AMDqIFGatZxl3FLEumdrFboAC309HvKvf3K1ey/FTce9c0k1O+S8A==",
   };
-  const src = packageDir("xlsx", "xlsx/package.json");
+  // Its "exports" does not expose ./package.json: resolve the main entry and walk up to the root
+  const src = packageDir("xlsx");
   const version = versionOf(src);
   const file = readFileSync(join(src, "xlsx.mjs"));
   const actual = "sha512-" + createHash("sha512").update(file).digest("base64");
