@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { OUTPUT_FORMATS, type OutputFormat } from "@/lib/formats";
+import { FORMAT_GROUPS, OUTPUT_FORMATS, type OutputFormat } from "@/lib/formats";
 import { formatBytes, uniqueOutputName } from "@/lib/files";
 import { createZipParts } from "@/lib/zip";
 import { decodeHeic, ImageConverter, inspectFile, rasterizeSvg } from "@/lib/image-converter";
@@ -25,7 +25,7 @@ const SIZE_PRESETS: { label: string; value: number | null }[] = [
 ];
 
 const ACCEPT = "image/*,.heic,.heif,.avif,.svg";
-const FORMAT_ORDER: OutputFormat[] = ["webp", "avif", "jpeg", "png"];
+
 
 export function Converter() {
   const [items, setItems] = useState<Item[]>([]);
@@ -153,6 +153,7 @@ export function Converter() {
   }
 
   const doneCount = items.filter((it) => it.status === "done").length;
+  const convertLabel = `Convertir ${items.length} ${items.length === 1 ? "imagen" : "imágenes"} a ${spec.label}`;
   const hasItems = items.length > 0;
 
   return (
@@ -173,25 +174,38 @@ export function Converter() {
           setDragging(false);
           addFiles(e.dataTransfer.files);
         }}
-        className={`relative grid min-h-56 place-items-center rounded-[2rem] border-2 border-dashed p-10 text-center transition-colors ${
+        // On a phone you cannot drag: the whole zone opens the file picker
+        onClick={() => inputRef.current?.click()}
+        className={`relative grid min-h-40 cursor-pointer place-items-center rounded-[1.75rem] border-2 border-dashed p-6 text-center transition-colors sm:min-h-56 sm:rounded-[2rem] sm:p-10 [@media(max-height:500px)]:min-h-0 [@media(max-height:500px)]:p-5 ${
           dragging ? "border-lover bg-lover-soft/60" : "border-ink/30 bg-white/40 hover:border-ink/60"
         }`}
       >
         <div className="flex flex-col items-center gap-3">
-          <span className="rounded-full bg-ink px-3 py-1 font-mono text-xs text-paper">
+          <span className="rounded-full bg-ink px-3 py-1 font-mono text-[10px] text-paper sm:text-xs">
             PNG · JPG · WEBP · AVIF · GIF · BMP · SVG · HEIC
           </span>
-          <p className="font-display text-3xl sm:text-4xl">{dragging ? "Suéltalos" : "Suelta tus imágenes aquí"}</p>
+          <p className="font-display text-3xl sm:text-4xl">
+            {dragging ? "Suéltalos" : (
+              <>
+                <span className="hidden pointer-coarse:inline">Elige tus imágenes</span>
+                <span className="pointer-coarse:hidden">Suelta tus imágenes aquí</span>
+              </>
+            )}
+          </p>
           <p className="text-sm text-muted">
-            o{" "}
+            <span className="hidden pointer-coarse:inline">Toca aquí para abrir tus fotos o archivos</span>
+            <span className="pointer-coarse:hidden">o </span>
             <button
               type="button"
-              onClick={() => inputRef.current?.click()}
-              className="font-medium text-ink underline decoration-lover decoration-2 underline-offset-4 hover:text-lover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lover"
+              onClick={(e) => {
+                e.stopPropagation(); // avoid opening the picker twice (the zone also listens)
+                inputRef.current?.click();
+              }}
+              className="font-medium text-ink underline decoration-lover decoration-2 underline-offset-4 hover:text-lover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lover pointer-coarse:hidden"
             >
               elígelas desde tu equipo
-            </button>{" "}
-            · también puedes pegar con Ctrl/⌘ + V
+            </button>
+            <span className="pointer-coarse:hidden"> · también puedes pegar con Ctrl/⌘ + V</span>
           </p>
           <label htmlFor={ids.input} className="sr-only">
             Elegir imágenes
@@ -204,6 +218,7 @@ export function Converter() {
             accept={ACCEPT}
             className="sr-only"
             data-testid="file-input"
+            onClick={(e) => e.stopPropagation()}
             onChange={(e) => {
               if (e.target.files) addFiles(e.target.files);
               e.target.value = "";
@@ -213,27 +228,38 @@ export function Converter() {
       </div>
 
       {/* Options */}
-      <div className="grid gap-4 rounded-3xl border border-line bg-white/50 p-5 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-x-3 gap-y-4 rounded-3xl border border-line bg-white/50 p-4 min-[360px]:grid-cols-2 sm:grid-cols-3 sm:gap-4 sm:p-5">
         <div className="flex flex-col gap-2">
-          <label htmlFor={ids.format} className="font-mono text-xs uppercase tracking-widest text-muted">
-            Formato de salida
+          <label htmlFor={ids.format} className="font-mono text-[10px] uppercase tracking-widest text-muted sm:text-xs">
+            <span aria-hidden className="sm:hidden">Formato</span>
+            <span className="max-sm:sr-only">Formato de salida</span>
           </label>
           <select
             id={ids.format}
             value={format}
             onChange={(e) => setFormat(e.target.value as OutputFormat)}
-            className="rounded-xl border border-line bg-paper px-3 py-2 font-medium"
+            className="min-h-11 w-full min-w-0 rounded-xl border border-line bg-paper px-3 py-2 font-medium"
           >
-            {FORMAT_ORDER.map((f) => (
-              <option key={f} value={f}>
-                {OUTPUT_FORMATS[f].label}
-              </option>
+            {FORMAT_GROUPS.map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.formats.map((f) => (
+                  <option key={f} value={f}>
+                    {OUTPUT_FORMATS[f].label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
+            {/* HEIC cannot be generated in the browser (HEVC encoder covered by patents): we point to AVIF */}
+            <optgroup label="No disponible">
+              <option value="heic" disabled>
+                HEIC → usa AVIF
+              </option>
+            </optgroup>
           </select>
         </div>
 
-        <div className="flex flex-col gap-2">
-          <label htmlFor={ids.quality} className="font-mono text-xs uppercase tracking-widest text-muted">
+        <div className="order-last col-span-full flex flex-col gap-2 sm:order-none sm:col-span-1">
+          <label htmlFor={ids.quality} className="font-mono text-[10px] uppercase tracking-widest text-muted sm:text-xs">
             Calidad {spec.lossy ? `· ${Math.round(quality * 100)}%` : "· sin pérdida"}
           </label>
           <input
@@ -245,19 +271,20 @@ export function Converter() {
             value={quality}
             disabled={!spec.lossy}
             onChange={(e) => setQuality(Number(e.target.value))}
-            className="accent-lover disabled:opacity-40"
+            className="h-11 accent-lover disabled:opacity-40"
           />
         </div>
 
         <div className="flex flex-col gap-2">
-          <label htmlFor={ids.size} className="font-mono text-xs uppercase tracking-widest text-muted">
-            Tamaño máximo
+          <label htmlFor={ids.size} className="font-mono text-[10px] uppercase tracking-widest text-muted sm:text-xs">
+            <span aria-hidden className="sm:hidden">Tamaño</span>
+            <span className="max-sm:sr-only">Tamaño máximo</span>
           </label>
           <select
             id={ids.size}
             value={maxSide ?? ""}
             onChange={(e) => setMaxSide(e.target.value ? Number(e.target.value) : null)}
-            className="rounded-xl border border-line bg-paper px-3 py-2 font-medium"
+            className="min-h-11 w-full min-w-0 rounded-xl border border-line bg-paper px-3 py-2 font-medium"
           >
             {SIZE_PRESETS.map((p) => (
               <option key={p.label} value={p.value ?? ""}>
@@ -267,37 +294,49 @@ export function Converter() {
           </select>
         </div>
 
-        <p className="text-xs text-muted sm:col-span-3">
-          {spec.transparency ? "" : "JPG no admite transparencia: las zonas transparentes quedan en blanco. "}
-          {format === "avif" ? "AVIF es el que más comprime, pero tarda más en convertir. " : ""}
+        <p className="order-last col-span-full text-[11px] leading-snug text-muted sm:text-xs">
+          {spec.note ? `${spec.note} ` : ""}
+          {format === "avif" ? "¿Buscabas HEIC? AVIF usa la misma compresión moderna, sin patentes. " : ""}
           Los metadatos (EXIF, ubicación GPS, modelo de cámara) se eliminan siempre al convertir.
         </p>
       </div>
 
       {/* Actions */}
       {hasItems && (
-        <div className="flex flex-wrap items-center gap-3">
+        <div
+          className="sticky bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 order-last flex flex-wrap items-center gap-2 rounded-[1.75rem] border border-line bg-paper/90 p-2 shadow-lg shadow-ink/10 backdrop-blur-md sm:static sm:order-none sm:gap-3 sm:border-0 sm:bg-transparent sm:p-0 sm:shadow-none sm:backdrop-blur-none"
+          data-testid="actions"
+        >
           <button
             type="button"
             onClick={convertAll}
             disabled={running}
-            className="rounded-full bg-lover px-6 py-3 font-medium text-white transition hover:brightness-110 disabled:opacity-60"
+            aria-label={running ? "Convirtiendo…" : convertLabel}
+            className="flex-1 whitespace-nowrap rounded-full bg-lover px-5 py-3 font-medium text-white transition hover:brightness-110 disabled:opacity-60 sm:flex-none sm:px-6"
           >
-            {running
-              ? "Convirtiendo…"
-              : `Convertir ${items.length} ${items.length === 1 ? "imagen" : "imágenes"} a ${spec.label}`}
+            {running ? (
+              "Convirtiendo…"
+            ) : (
+              <>
+                {/* Short text on mobile so it does not wrap next to the ZIP button */}
+                <span aria-hidden className="sm:hidden">Convertir {items.length} → {spec.label}</span>
+                <span aria-hidden className="hidden sm:inline">{convertLabel}</span>
+              </>
+            )}
           </button>
           {doneCount > 1 && (
             <button
               type="button"
               onClick={downloadZip}
-              className="rounded-full border border-ink px-6 py-3 font-medium hover:bg-ink hover:text-paper"
+              className="rounded-full border border-ink px-4 py-3 font-medium hover:bg-ink hover:text-paper sm:px-6"
             >
-              Descargar todo (ZIP)
+              <span className="sm:hidden">ZIP</span>
+              <span className="hidden sm:inline">Descargar todo (ZIP)</span>
             </button>
           )}
-          <button type="button" onClick={clearAll} disabled={running} className="ml-auto text-sm text-muted underline-offset-4 hover:underline">
-            Vaciar lista
+          <button type="button" onClick={clearAll} disabled={running} className="min-h-11 px-3 text-sm text-muted underline-offset-4 hover:underline sm:ml-auto">
+            <span className="sm:hidden">Vaciar</span>
+            <span className="hidden sm:inline">Vaciar lista</span>
           </button>
         </div>
       )}
@@ -306,8 +345,8 @@ export function Converter() {
       {hasItems && (
         <ul className="divide-y divide-line rounded-3xl border border-line bg-white/50" aria-label="Archivos">
           {items.map((it) => (
-            <li key={it.id} className="flex items-center gap-4 p-4" data-testid="file-item" data-status={it.status}>
-              <div className="grid size-14 shrink-0 place-items-center overflow-hidden rounded-xl bg-paper">
+            <li key={it.id} className="flex items-center gap-3 p-3 sm:gap-4 sm:p-4" data-testid="file-item" data-status={it.status}>
+              <div className="grid size-12 shrink-0 place-items-center overflow-hidden rounded-xl bg-paper sm:size-14">
                 {it.result ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={it.result.url} alt="" className="size-full object-cover" />
@@ -319,7 +358,7 @@ export function Converter() {
               </div>
 
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{it.result?.name ?? it.file.name}</p>
+                <p className="truncate text-sm font-medium sm:text-base">{it.result?.name ?? it.file.name}</p>
                 <p className={`text-xs ${it.status === "error" ? "text-lover" : "text-muted"}`}>
                   {it.status === "ready" && formatBytes(it.file.size)}
                   {it.status === "working" && "Convirtiendo…"}
@@ -336,9 +375,11 @@ export function Converter() {
                 <a
                   href={it.result.url}
                   download={it.result.name}
-                  className="rounded-full bg-ink px-4 py-2 text-sm text-paper hover:bg-lover"
+                  aria-label="Descargar"
+                  className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-paper hover:bg-lover sm:flex sm:size-auto sm:min-h-11 sm:items-center sm:px-5 sm:text-sm"
                 >
-                  Descargar
+                  <span aria-hidden className="sm:hidden">↓</span>
+                  <span aria-hidden className="hidden sm:inline">Descargar</span>
                 </a>
               )}
               <button
@@ -346,7 +387,7 @@ export function Converter() {
                 onClick={() => remove(it.id)}
                 disabled={it.status === "working"}
                 aria-label={`Quitar ${it.file.name}`}
-                className="grid size-9 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink disabled:opacity-30"
+                className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink disabled:opacity-30"
               >
                 ✕
               </button>

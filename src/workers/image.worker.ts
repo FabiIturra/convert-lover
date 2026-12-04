@@ -3,12 +3,14 @@
  * Decode: createImageBitmap (applies the EXIF orientation).
  * Encode: native OffscreenCanvas.convertToBlob; if the browser does not support the
  * format (AVIF in Chrome/Firefox, WebP in Safari), it falls back to jSquash (WASM).
+ * GIF, BMP and SVG use our own encoders (custom-encoders.ts).
  * Re-encoding drops all metadata (EXIF, GPS, camera…).
  */
 import type { ConvertRequest, ConvertResponse } from "@/lib/convert-protocol";
 import { OUTPUT_FORMATS } from "@/lib/formats";
 import { fitWithin } from "@/lib/files";
 import { encodeWithWasm, WASM_ENCODABLE } from "@/lib/wasm-encoders";
+import { encodeCustom } from "@/lib/custom-encoders";
 
 async function convert({ source, options }: ConvertRequest) {
   const bitmap =
@@ -28,6 +30,11 @@ async function convert({ source, options }: ConvertRequest) {
     ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(bitmap, 0, 0, width, height);
+
+    // GIF, BMP and SVG: our own encoders (the browser cannot generate them)
+    if (spec.encoder === "custom") {
+      return { blob: await encodeCustom(options.format, ctx, width, height), width, height };
+    }
 
     let blob = await canvas.convertToBlob({
       type: spec.mime,

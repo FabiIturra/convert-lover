@@ -46,11 +46,16 @@ test.describe("Image conversion", () => {
 
   // Chrome and Firefox do not encode AVIF natively, and Safari does not encode WebP:
   // these two tests exercise the jSquash (WASM) path in whichever browser lacks support.
+  // GIF, BMP and SVG use our own encoders (custom-encoders.ts).
   for (const [format, label, brand] of [
     ["avif", "AVIF", "ftyp"],
     ["webp", "WebP", "RIFF"],
+    ["gif", "GIF", "GIF89a"],
+    ["bmp", "BMP", "BM"],
+    ["svg-trace", "SVG vectorizado", "<svg"],
+    ["svg-embed", "SVG con imagen", "data:image/png;base64,"],
   ] as const) {
-    test(`generates real ${label} in every browser (native or WASM)`, async ({ page }) => {
+    test(`generates real ${label} in every browser`, async ({ page }) => {
       await page.goto("/");
       await page.getByTestId("file-input").setInputFiles({
         name: "foto.jpg",
@@ -66,16 +71,25 @@ test.describe("Image conversion", () => {
       // event: Firefox's test profile does not fire it for AVIF/WebP. This validates exactly what the converter produced.
       const href = await item.getByRole("link", { name: "Descargar" }).getAttribute("href");
       expect(href).toMatch(/^blob:/);
-      const first12 = await page.evaluate(async (url) => {
+      const head = await page.evaluate(async (url) => {
         const buf = await (await fetch(url)).arrayBuffer();
-        return Array.from(new Uint8Array(buf).slice(0, 12));
+        return Array.from(new Uint8Array(buf).slice(0, 400)); // enough for the start of an SVG
       }, href!);
-      const header = Buffer.from(first12).toString("latin1");
+      const header = Buffer.from(head).toString("latin1");
       expect(header).toContain(brand);
       if (format === "avif") expect(header).toContain("avif");
       if (format === "webp") expect(header).toContain("WEBP");
+      if (format.startsWith("svg")) expect(await item.textContent()).toContain(".svg");
     });
   }
+
+  test("HEIC appears as unavailable and points to AVIF", async ({ page }) => {
+    await page.goto("/");
+    const heic = page.getByRole("option", { name: "HEIC → usa AVIF" });
+    await expect(heic).toBeDisabled();
+    await page.getByLabel("Formato de salida").selectOption("avif");
+    await expect(page.getByText(/¿Buscabas HEIC\? AVIF/)).toBeVisible();
+  });
 
   test("rejects a renamed executable even though it is called .png", async ({ page }) => {
     await page.goto("/");
