@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { OUTPUT_FORMATS, type OutputFormat } from "@/lib/formats";
 import { formatBytes, uniqueOutputName } from "@/lib/files";
 import { createZipParts } from "@/lib/zip";
-import { detectEncodableFormats, ImageConverter, inspectFile, rasterizeSvg } from "@/lib/image-converter";
+import { decodeHeic, ImageConverter, inspectFile, rasterizeSvg } from "@/lib/image-converter";
 
 type Status = "ready" | "working" | "done" | "error";
 
@@ -25,13 +25,13 @@ const SIZE_PRESETS: { label: string; value: number | null }[] = [
 ];
 
 const ACCEPT = "image/*,.heic,.heif,.avif,.svg";
+const FORMAT_ORDER: OutputFormat[] = ["webp", "avif", "jpeg", "png"];
 
 export function Converter() {
   const [items, setItems] = useState<Item[]>([]);
   const [format, setFormat] = useState<OutputFormat>("webp");
   const [quality, setQuality] = useState(0.85);
   const [maxSide, setMaxSide] = useState<number | null>(null);
-  const [available, setAvailable] = useState<OutputFormat[]>(["png", "jpeg", "webp"]);
   const [dragging, setDragging] = useState(false);
   const [running, setRunning] = useState(false);
   const [announce, setAnnounce] = useState("");
@@ -42,20 +42,6 @@ export function Converter() {
   const ids = { format: useId(), quality: useId(), size: useId(), input: useId() };
 
   const spec = OUTPUT_FORMATS[format];
-
-  // Formats this browser can encode (AVIF varies)
-  useEffect(() => {
-    let alive = true;
-    detectEncodableFormats().then((formats) => {
-      if (!alive || formats.length === 0) return;
-      setAvailable(formats);
-      // Safari, for example, does not encode WebP: fall back to the first available format
-      setFormat((current) => (formats.includes(current) ? current : (formats[0] ?? "png")));
-    });
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   // Cleanup: stop the workers and free memory when leaving the page
   useEffect(() => {
@@ -114,13 +100,11 @@ export function Converter() {
       batch.map(async (it) => {
         try {
           const info = await inspectFile(it.file);
-          const source = info.format === "svg" ? await rasterizeSvg(it.file) : it.file;
-          const result = await converter.convert(source, options).catch((e: Error) => {
-            if (info.format === "heic") {
-              throw new Error("Este navegador aún no lee HEIC. Prueba en Safari: el soporte para Chrome y Firefox llega pronto.");
-            }
-            throw e;
-          });
+          const source =
+            info.format === "svg" ? await rasterizeSvg(it.file)
+            : info.format === "heic" ? await decodeHeic(it.file)
+            : it.file;
+          const result = await converter.convert(source, options);
           const url = URL.createObjectURL(result.blob);
           urlsRef.current.add(url);
           patch(it.id, {
@@ -240,7 +224,7 @@ export function Converter() {
             onChange={(e) => setFormat(e.target.value as OutputFormat)}
             className="rounded-xl border border-line bg-paper px-3 py-2 font-medium"
           >
-            {available.map((f) => (
+            {FORMAT_ORDER.map((f) => (
               <option key={f} value={f}>
                 {OUTPUT_FORMATS[f].label}
               </option>
@@ -285,6 +269,7 @@ export function Converter() {
 
         <p className="text-xs text-muted sm:col-span-3">
           {spec.transparency ? "" : "JPG no admite transparencia: las zonas transparentes quedan en blanco. "}
+          {format === "avif" ? "AVIF es el que más comprime, pero tarda más en convertir. " : ""}
           Los metadatos (EXIF, ubicación GPS, modelo de cámara) se eliminan siempre al convertir.
         </p>
       </div>

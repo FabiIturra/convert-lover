@@ -25,3 +25,6 @@ next-env.d.ts
 .DS_Store
 *.pem
 npm-debug.log*
+
+# vendor generado en el build (scripts/copy-vendor.mjs)
+/public/vendor/

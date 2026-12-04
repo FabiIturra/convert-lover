@@ -1,11 +1,14 @@
 /**
  * Image conversion worker. Runs off the main thread, so the UI never freezes.
  * Decode: createImageBitmap (applies the EXIF orientation).
- * Encode: OffscreenCanvas.convertToBlob. Re-encoding drops all metadata (EXIF, GPS, camera…).
+ * Encode: native OffscreenCanvas.convertToBlob; if the browser does not support the
+ * format (AVIF in Chrome/Firefox, WebP in Safari), it falls back to jSquash (WASM).
+ * Re-encoding drops all metadata (EXIF, GPS, camera…).
  */
 import type { ConvertRequest, ConvertResponse } from "@/lib/convert-protocol";
 import { OUTPUT_FORMATS } from "@/lib/formats";
 import { fitWithin } from "@/lib/files";
+import { encodeWithWasm, WASM_ENCODABLE } from "@/lib/wasm-encoders";
 
 async function convert({ source, options }: ConvertRequest) {
   const bitmap =
@@ -26,12 +29,15 @@ async function convert({ source, options }: ConvertRequest) {
     ctx.imageSmoothingQuality = "high";
     ctx.drawImage(bitmap, 0, 0, width, height);
 
-    const blob = await canvas.convertToBlob({
+    let blob = await canvas.convertToBlob({
       type: spec.mime,
       quality: spec.lossy ? options.quality : undefined,
     });
-    // If the browser cannot encode the format, it silently falls back to PNG: detect that.
-    if (blob.type !== spec.mime) throw new Error(`Este navegador no puede generar ${spec.label}.`);
+    // If the browser does not support the format, it silently returns PNG: fall back to WASM.
+    if (blob.type !== spec.mime) {
+      if (!WASM_ENCODABLE.has(options.format)) throw new Error(`Este navegador no puede generar ${spec.label}.`);
+      blob = await encodeWithWasm(options.format, ctx.getImageData(0, 0, width, height), options.quality);
+    }
     return { blob, width, height };
   } finally {
     bitmap.close();
@@ -44,6 +50,9 @@ function errorMessage(e: unknown): string {
   }
   if (e instanceof RangeError || (e instanceof DOMException && e.name === "IndexSizeError")) {
     return "La imagen es demasiado grande para este navegador. Prueba reduciendo el tamaño máximo.";
+  }
+  if (e instanceof WebAssembly.RuntimeError) {
+    return "El codificador se quedó sin memoria. Prueba reduciendo el tamaño máximo.";
   }
   return e instanceof Error ? e.message : "Error desconocido al convertir.";
 }

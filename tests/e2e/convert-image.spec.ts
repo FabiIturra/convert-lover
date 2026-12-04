@@ -43,6 +43,36 @@ test.describe("Image conversion", () => {
     await expect(page.getByTestId("file-item")).toContainText("300×200");
   });
 
+  // Chrome and Firefox do not encode AVIF natively, and Safari does not encode WebP:
+  // these two tests exercise the jSquash (WASM) path in whichever browser lacks support.
+  for (const [format, label, brand] of [
+    ["avif", "AVIF", "ftyp"],
+    ["webp", "WebP", "RIFF"],
+  ] as const) {
+    test(`generates real ${label} in every browser (native or WASM)`, async ({ page }) => {
+      await page.goto("/");
+      await page.getByTestId("file-input").setInputFiles({
+        name: "foto.jpg",
+        mimeType: "image/jpeg",
+        buffer: png("jpeg_64x48"),
+      });
+      await page.getByLabel("Formato de salida").selectOption(format);
+      await page.getByRole("button", { name: new RegExp(`Convertir 1 imagen a ${label}`) }).click();
+      const item = page.getByTestId("file-item");
+      await expect(item).toHaveAttribute("data-status", "done", { timeout: 30_000 });
+
+      const [download] = await Promise.all([
+        page.waitForEvent("download"),
+        item.getByRole("link", { name: "Descargar" }).click(),
+      ]);
+      const bytes = await readFile(await download.path());
+      const header = bytes.subarray(0, 12).toString("latin1");
+      expect(header).toContain(brand);
+      if (format === "avif") expect(header).toContain("avif");
+      if (format === "webp") expect(header).toContain("WEBP");
+    });
+  }
+
   test("rejects a renamed executable even though it is called .png", async ({ page }) => {
     await page.goto("/");
     await page.getByTestId("file-input").setInputFiles({
