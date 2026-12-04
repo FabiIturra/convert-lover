@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { OUTPUT_FORMATS, type OutputFormat } from "@/lib/formats";
+import { FORMAT_GROUPS, OUTPUT_FORMATS, type OutputFormat } from "@/lib/formats";
 import { formatBytes, uniqueOutputName } from "@/lib/files";
 import { createZipParts } from "@/lib/zip";
 import { decodeHeic, ImageConverter, inspectFile, rasterizeSvg } from "@/lib/image-converter";
@@ -25,7 +25,7 @@ const SIZE_PRESETS: { label: string; value: number | null }[] = [
 ];
 
 const ACCEPT = "image/*,.heic,.heif,.avif,.svg";
-const FORMAT_ORDER: OutputFormat[] = ["webp", "avif", "jpeg", "png"];
+
 
 export function Converter() {
   const [items, setItems] = useState<Item[]>([]);
@@ -240,11 +240,21 @@ export function Converter() {
             onChange={(e) => setFormat(e.target.value as OutputFormat)}
             className="min-h-11 w-full min-w-0 rounded-xl border border-line bg-paper px-3 py-2 font-medium"
           >
-            {FORMAT_ORDER.map((f) => (
-              <option key={f} value={f}>
-                {OUTPUT_FORMATS[f].label}
-              </option>
+            {FORMAT_GROUPS.map((group) => (
+              <optgroup key={group.label} label={group.label}>
+                {group.formats.map((f) => (
+                  <option key={f} value={f}>
+                    {OUTPUT_FORMATS[f].label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
+            {/* HEIC cannot be generated in the browser (HEVC encoder covered by patents): we point to AVIF */}
+            <optgroup label="No disponible">
+              <option value="heic" disabled>
+                HEIC → usa AVIF
+              </option>
+            </optgroup>
           </select>
         </div>
 
@@ -285,8 +295,8 @@ export function Converter() {
         </div>
 
         <p className="order-last col-span-full text-[11px] leading-snug text-muted sm:text-xs">
-          {spec.transparency ? "" : "JPG no admite transparencia: las zonas transparentes quedan en blanco. "}
-          {format === "avif" ? "AVIF es el que más comprime, pero tarda más en convertir. " : ""}
+          {spec.note ? `${spec.note} ` : ""}
+          {format === "avif" ? "¿Buscabas HEIC? AVIF usa la misma compresión moderna, sin patentes. " : ""}
           Los metadatos (EXIF, ubicación GPS, modelo de cámara) se eliminan siempre al convertir.
         </p>
       </div>

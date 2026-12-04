@@ -20,6 +20,7 @@ npm run build && npm run test:e2e   # E2E (Playwright: Chromium, Firefox, WebKit
 | 0 | Base, headers de seguridad, CI y pruebas | ✅ |
 | 1 | Imágenes: PNG, JPG, WebP, AVIF, GIF, BMP, SVG, HEIC; borrado de EXIF; descarga en ZIP | ✅ |
 | 1b | HEIC en todos los navegadores y AVIF/WebP universal (WASM, carga diferida) | ✅ |
+| 1c | Diseño responsive + salida GIF, BMP, SVG vectorizado y SVG con imagen | ✅ |
 | 2 | Documentos: PDF, DOCX→HTML, XLSX↔CSV, imágenes→PDF | ⏳ |
 | 3 | Video y audio con ffmpeg.wasm | ⏳ |
 | 4 | Endurecimiento: CSP con nonces, SRI, E2E completas | ⏳ |
@@ -33,5 +34,7 @@ Commits con Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`).
 |---|---|---|
 | [heic-to](https://github.com/hoppergee/heic-to) (libheif) | Decodificar HEIC/HEIF | LGPL-3.0 |
 | [@jsquash/avif](https://github.com/jamsinclair/jsquash), [@jsquash/webp](https://github.com/jamsinclair/jsquash) | Codificar AVIF/WebP cuando el navegador no puede | Apache-2.0 |
+| [gifenc](https://github.com/mattdesl/gifenc) | Codificar GIF | MIT |
+| [imagetracerjs](https://github.com/jankovicsandras/imagetracerjs) | Vectorizar a SVG | Unlicense (dominio público) |
 
 libheif se carga como un módulo independiente y sin modificar, y solo cuando se convierte un HEIC.
