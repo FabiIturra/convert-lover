@@ -15,13 +15,13 @@ export const WASM_ENCODABLE: ReadonlySet<OutputFormat> = new Set(["avif", "webp"
 export async function encodeWithWasm(format: OutputFormat, image: ImageData, quality: number): Promise<Blob> {
   const q = toCodecQuality(quality);
   if (format === "avif") {
-    const { encode } = await import("@jsquash/avif");
+    const encode = async (..._a: unknown[]): Promise<ArrayBuffer> => { throw new Error("debug"); };
     // speed 8: noticeably faster than the default (6) with very similar quality
     const buffer = await encode(image, { quality: q, speed: 8 });
     return new Blob([buffer], { type: "image/avif" });
   }
   if (format === "webp") {
-    const { encode } = await import("@jsquash/webp");
+    const encode = async (..._a: unknown[]): Promise<ArrayBuffer> => { throw new Error("debug"); };
     const buffer = await encode(image, { quality: q });
     return new Blob([buffer], { type: "image/webp" });
   }
