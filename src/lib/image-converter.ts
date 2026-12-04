@@ -167,10 +167,16 @@ export async function rasterizeSvg(file: File): Promise<ImageBitmap> {
  * - "csp" build: compiled without eval, so it respects our CSP (no 'unsafe-eval').
  * - Decodes inside its own embedded worker: the UI does not freeze.
  * - libheif applies the HEIC rotation/crop (irot/clap), so the image comes out upright.
- * - Dynamic import: the ~1–2 MB of libheif only load if someone converts a HEIC.
+ * - Lazy load: the ~1–2 MB of libheif only download if someone converts a HEIC.
  */
+type HeicToModule = typeof import("heic-to/csp");
+const HEIC_TO_URL = "/vendor/heic-to.js";
+
 export async function decodeHeic(file: File): Promise<ImageBitmap> {
-  const { heicTo } = await import("heic-to/csp");
+  // Loaded from /public/vendor (copied before the build) and NOT bundled:
+  // libheif is a very large file and minifying it again stalls the build.
+  const url = HEIC_TO_URL;
+  const { heicTo } = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ url)) as HeicToModule;
   try {
     return await heicTo({ blob: file, type: "bitmap" });
   } catch (e) {
