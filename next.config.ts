@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const isDev = process.env.NODE_ENV !== "production";
+// Vercel always serves over HTTPS (plus HSTS). Outside Vercel (CI, `next start` on localhost) it is
+// omitted: WebKit also applies it to http://localhost, upgrades scripts to https:// and breaks the page.
+const onVercel = process.env.VERCEL === "1";
 
 /**
  * Content-Security-Policy
@@ -22,7 +25,7 @@ const csp = [
   "base-uri 'self'",
   "form-action 'self'",
   "frame-ancestors 'none'",
-  "upgrade-insecure-requests",
+  ...(onVercel ? ["upgrade-insecure-requests"] : []),
 ].join("; ");
 
 const securityHeaders = [
