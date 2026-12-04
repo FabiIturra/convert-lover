@@ -46,13 +46,13 @@ export default function Home() {
         <EngineStatus />
       </header>
 
-      <section className="grid gap-10 border-t border-ink pt-10 pb-14 lg:grid-cols-[1.4fr_1fr] lg:items-end">
+      <section className="grid gap-5 border-t border-ink pt-6 pb-8 sm:gap-10 sm:pt-10 sm:pb-14 lg:grid-cols-[1.4fr_1fr] lg:items-end">
         <h1 className="font-display text-[clamp(3rem,9vw,7.5rem)] leading-[0.92] tracking-tight">
           Convierte <em className="text-lover">lo que sea</em>,
           <br />
           sin soltarlo.
         </h1>
-        <p className="max-w-sm text-lg text-muted">
+        <p className="max-w-sm text-base text-muted sm:text-lg">
           Imágenes, documentos y video convertidos directamente en tu equipo. Tus archivos no viajan a ningún lado.
         </p>
       </section>
