@@ -1,3 +1,4 @@
+import { Converter } from "@/components/converter";
 import { EngineStatus } from "@/components/engine-status";
 
 const PAIRS = [
@@ -10,7 +11,7 @@ const CATEGORIES = [
     n: "01",
     name: "Imágenes",
     formats: "PNG · JPG · WEBP · AVIF · HEIC · SVG · GIF · BMP",
-    status: "En construcción",
+    status: "Disponible",
     active: true,
   },
   {
@@ -56,16 +57,7 @@ export default function Home() {
         </p>
       </section>
 
-      <section
-        aria-label="Zona de carga (disponible en la Fase 1)"
-        className="group relative grid min-h-64 place-items-center rounded-[2rem] border-2 border-dashed border-ink/30 bg-white/40 p-10 text-center"
-      >
-        <div className="flex flex-col items-center gap-3">
-          <span className="rounded-full bg-lover-soft px-3 py-1 font-mono text-xs text-lover">Fase 1 · próximamente</span>
-          <p className="font-display text-3xl">Suelta tus archivos aquí</p>
-          <p className="text-sm text-muted">Arrastra y suelta, o elige desde tu equipo</p>
-        </div>
-      </section>
+      <Converter />
 
       <div className="-mx-5 my-14 overflow-hidden border-y border-ink py-4 sm:-mx-8" aria-hidden>
         <div className="marquee-track flex w-max gap-10 whitespace-nowrap font-mono text-sm uppercase tracking-widest">

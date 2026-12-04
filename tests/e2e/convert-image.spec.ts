@@ -1,0 +1,58 @@
+import { test, expect } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+import { FIXTURES } from "../../src/lib/test-fixtures";
+
+const png = (key: keyof typeof FIXTURES) => Buffer.from(FIXTURES[key], "base64");
+
+test.describe("Image conversion", () => {
+  test("converts PNG → JPG in the browser and downloads it with the right name", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles({
+      name: "prueba transparente.png",
+      mimeType: "image/png",
+      buffer: png("png_8x6_alpha"),
+    });
+
+    await page.getByLabel("Formato de salida").selectOption("jpeg");
+    await page.getByRole("button", { name: /Convertir 1 imagen a JPG/ }).click();
+
+    const item = page.getByTestId("file-item");
+    await expect(item).toHaveAttribute("data-status", "done");
+    await expect(item).toContainText("8×6");
+
+    const [download] = await Promise.all([
+      page.waitForEvent("download"),
+      item.getByRole("link", { name: "Descargar" }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe("prueba transparente.jpg");
+    const bytes = await readFile(await download.path());
+    expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]); // real JPEG
+  });
+
+  test("never upscales images already under the maximum size", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles({
+      name: "grande.jpg",
+      mimeType: "image/jpeg",
+      buffer: png("jpeg_prog_300x200"),
+    });
+    await page.getByLabel("Formato de salida").selectOption("png");
+    await page.getByLabel("Tamaño máximo").selectOption({ label: "Miniatura · 512 px" });
+    await page.getByRole("button", { name: /Convertir/ }).click();
+    // 300×200 is under 512: never upscaled
+    await expect(page.getByTestId("file-item")).toContainText("300×200");
+  });
+
+  test("rejects a renamed executable even though it is called .png", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles({
+      name: "foto.png",
+      mimeType: "image/png",
+      buffer: Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]),
+    });
+    await page.getByRole("button", { name: /Convertir/ }).click();
+    const item = page.getByTestId("file-item");
+    await expect(item).toHaveAttribute("data-status", "error");
+    await expect(item).toContainText("No es una imagen compatible");
+  });
+});
