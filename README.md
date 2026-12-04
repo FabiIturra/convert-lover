@@ -18,14 +18,20 @@ npm run build && npm run test:e2e   # E2E (Playwright: Chromium, Firefox, WebKit
 | Fase | Alcance | Estado |
 |---|---|---|
 | 0 | Base, headers de seguridad, CI y pruebas | ✅ |
-| 1 | Imágenes: PNG, JPG, WebP, AVIF*, GIF, BMP, SVG, HEIC*; borrado de EXIF; descarga en ZIP | ✅ |
-| 1b | HEIC en Chrome/Firefox y AVIF en todos los navegadores (WASM) | ⏳ |
+| 1 | Imágenes: PNG, JPG, WebP, AVIF, GIF, BMP, SVG, HEIC; borrado de EXIF; descarga en ZIP | ✅ |
+| 1b | HEIC en todos los navegadores y AVIF/WebP universal (WASM, carga diferida) | ✅ |
 | 2 | Documentos: PDF, DOCX→HTML, XLSX↔CSV, imágenes→PDF | ⏳ |
 | 3 | Video y audio con ffmpeg.wasm | ⏳ |
 | 4 | Endurecimiento: CSP con nonces, SRI, E2E completas | ⏳ |
 
-\* AVIF y HEIC dependen del navegador hasta la Fase 1b.
-
 ## Flujo de trabajo
 `feature/<nombre>` → PR → CI en verde + revisar el preview → merge a `main`.
 Commits con Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`).
+
+## Licencias de terceros
+| Paquete | Uso | Licencia |
+|---|---|---|
+| [heic-to](https://github.com/hoppergee/heic-to) (libheif) | Decodificar HEIC/HEIF | LGPL-3.0 |
+| [@jsquash/avif](https://github.com/jamsinclair/jsquash), [@jsquash/webp](https://github.com/jamsinclair/jsquash) | Codificar AVIF/WebP cuando el navegador no puede | Apache-2.0 |
+
+libheif se carga como un módulo independiente y sin modificar, y solo cuando se convierte un HEIC.

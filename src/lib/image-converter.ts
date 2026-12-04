@@ -1,7 +1,7 @@
 import type { ConvertOptions, ConvertRequest, ConvertResponse } from "./convert-protocol";
 import { detectFormat, HEADER_BYTES, IMAGE_FORMATS, type DetectedFormat } from "./detect-format";
 import { readDimensions } from "./image-dimensions";
-import { DIMENSIONS_PROBE_BYTES, MAX_FILE_BYTES, MAX_PIXELS, type OutputFormat, OUTPUT_FORMATS } from "./formats";
+import { DIMENSIONS_PROBE_BYTES, MAX_FILE_BYTES, MAX_PIXELS } from "./formats";
 import { formatBytes } from "./files";
 
 export interface ConvertResult {
@@ -162,21 +162,19 @@ export async function rasterizeSvg(file: File): Promise<ImageBitmap> {
   }
 }
 
-/** Formats this browser can really encode (AVIF varies by browser). */
-export async function detectEncodableFormats(): Promise<OutputFormat[]> {
-  const all = Object.keys(OUTPUT_FORMATS) as OutputFormat[];
-  if (typeof OffscreenCanvas === "undefined") return ["png", "jpeg"];
-  const canvas = new OffscreenCanvas(1, 1);
-  canvas.getContext("2d");
-  const results = await Promise.all(
-    all.map(async (f) => {
-      try {
-        const blob = await canvas.convertToBlob({ type: OUTPUT_FORMATS[f].mime });
-        return blob.type === OUTPUT_FORMATS[f].mime ? f : null;
-      } catch {
-        return null;
-      }
-    }),
-  );
-  return results.filter((f): f is OutputFormat => f !== null);
+/**
+ * HEIC/HEIF (iPhone photos) → ImageBitmap with libheif (WASM), via heic-to.
+ * - "csp" build: compiled without eval, so it respects our CSP (no 'unsafe-eval').
+ * - Decodes inside its own embedded worker: the UI does not freeze.
+ * - libheif applies the HEIC rotation/crop (irot/clap), so the image comes out upright.
+ * - Dynamic import: the ~1–2 MB of libheif only load if someone converts a HEIC.
+ */
+export async function decodeHeic(file: File): Promise<ImageBitmap> {
+  const { heicTo } = await import("heic-to/csp");
+  try {
+    return await heicTo({ blob: file, type: "bitmap" });
+  } catch (e) {
+    const detail = typeof e === "string" ? e : e instanceof Error ? e.message : "";
+    throw new Error(`No se pudo leer el HEIC${detail ? ` (${detail})` : ""}. Puede estar dañado o usar una variante no compatible.`);
+  }
 }
