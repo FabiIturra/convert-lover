@@ -176,7 +176,7 @@ export async function decodeHeic(file: File): Promise<ImageBitmap> {
   // Loaded from /public/vendor (copied before the build) and NOT bundled:
   // libheif is a very large file and minifying it again stalls the build.
   const url = HEIC_TO_URL;
-  const { heicTo } = ({ heicTo: async () => { throw new Error("debug " + url); } } as unknown) as HeicToModule;
+  const { heicTo } = (await import(/* webpackIgnore: true */ /* turbopackIgnore: true */ url)) as HeicToModule;
   try {
     return await heicTo({ blob: file, type: "bitmap" });
   } catch (e) {
