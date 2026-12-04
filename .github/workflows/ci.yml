@@ -49,5 +49,7 @@ jobs:
         with:
           name: next-build
           path: .next
+      # public/vendor (WASM codecs) is generated in the prebuild and does not travel in the .next artifact
+      - run: node scripts/copy-vendor.mjs
       - run: npx playwright install --with-deps
       - run: npm run test:e2e

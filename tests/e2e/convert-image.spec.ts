@@ -24,7 +24,8 @@ test.describe("Image conversion", () => {
       page.waitForEvent("download"),
       item.getByRole("link", { name: "Descargar" }).click(),
     ]);
-    expect(download.suggestedFilename()).toBe("prueba transparente.jpg");
+    // Playwright+WebKit turns spaces into "_" in the suggested name (real Safari keeps them)
+    expect(download.suggestedFilename()).toMatch(/^prueba[ _]transparente\.jpg$/);
     const bytes = await readFile(await download.path());
     expect([...bytes.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]); // real JPEG
   });
@@ -61,12 +62,15 @@ test.describe("Image conversion", () => {
       const item = page.getByTestId("file-item");
       await expect(item).toHaveAttribute("data-status", "done", { timeout: 30_000 });
 
-      const [download] = await Promise.all([
-        page.waitForEvent("download"),
-        item.getByRole("link", { name: "Descargar" }).click(),
-      ]);
-      const bytes = await readFile(await download.path());
-      const header = bytes.subarray(0, 12).toString("latin1");
+      // We read the generated file straight from the page (its blob: URL) instead of the download
+      // event: Firefox's test profile does not fire it for AVIF/WebP. This validates exactly what the converter produced.
+      const href = await item.getByRole("link", { name: "Descargar" }).getAttribute("href");
+      expect(href).toMatch(/^blob:/);
+      const first12 = await page.evaluate(async (url) => {
+        const buf = await (await fetch(url)).arrayBuffer();
+        return Array.from(new Uint8Array(buf).slice(0, 12));
+      }, href!);
+      const header = Buffer.from(first12).toString("latin1");
       expect(header).toContain(brand);
       if (format === "avif") expect(header).toContain("avif");
       if (format === "webp") expect(header).toContain("WEBP");
