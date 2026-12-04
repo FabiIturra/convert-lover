@@ -176,7 +176,7 @@ export function Converter() {
         }}
         // On a phone you cannot drag: the whole zone opens the file picker
         onClick={() => inputRef.current?.click()}
-        className={`relative grid min-h-40 cursor-pointer place-items-center rounded-[1.75rem] border-2 border-dashed p-6 text-center transition-colors sm:min-h-56 sm:rounded-[2rem] sm:p-10 ${
+        className={`relative grid min-h-40 cursor-pointer place-items-center rounded-[1.75rem] border-2 border-dashed p-6 text-center transition-colors sm:min-h-56 sm:rounded-[2rem] sm:p-10 [@media(max-height:500px)]:min-h-0 [@media(max-height:500px)]:p-5 ${
           dragging ? "border-lover bg-lover-soft/60" : "border-ink/30 bg-white/40 hover:border-ink/60"
         }`}
       >
@@ -187,25 +187,25 @@ export function Converter() {
           <p className="font-display text-3xl sm:text-4xl">
             {dragging ? "Suéltalos" : (
               <>
-                <span className="sm:hidden">Elige tus imágenes</span>
-                <span className="hidden sm:inline">Suelta tus imágenes aquí</span>
+                <span className="hidden pointer-coarse:inline">Elige tus imágenes</span>
+                <span className="pointer-coarse:hidden">Suelta tus imágenes aquí</span>
               </>
             )}
           </p>
           <p className="text-sm text-muted">
-            <span className="sm:hidden">Toca aquí para abrir tus fotos o archivos</span>
-            <span className="hidden sm:inline">o </span>
+            <span className="hidden pointer-coarse:inline">Toca aquí para abrir tus fotos o archivos</span>
+            <span className="pointer-coarse:hidden">o </span>
             <button
               type="button"
               onClick={(e) => {
                 e.stopPropagation(); // avoid opening the picker twice (the zone also listens)
                 inputRef.current?.click();
               }}
-              className="hidden font-medium text-ink underline decoration-lover decoration-2 underline-offset-4 hover:text-lover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lover sm:inline"
+              className="font-medium text-ink underline decoration-lover decoration-2 underline-offset-4 hover:text-lover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lover pointer-coarse:hidden"
             >
               elígelas desde tu equipo
             </button>
-            <span className="hidden sm:inline"> · también puedes pegar con Ctrl/⌘ + V</span>
+            <span className="pointer-coarse:hidden"> · también puedes pegar con Ctrl/⌘ + V</span>
           </p>
           <label htmlFor={ids.input} className="sr-only">
             Elegir imágenes
@@ -228,16 +228,17 @@ export function Converter() {
       </div>
 
       {/* Options */}
-      <div className="grid grid-cols-2 gap-x-3 gap-y-4 rounded-3xl border border-line bg-white/50 p-4 sm:grid-cols-3 sm:gap-4 sm:p-5">
+      <div className="grid grid-cols-1 gap-x-3 gap-y-4 rounded-3xl border border-line bg-white/50 p-4 min-[360px]:grid-cols-2 sm:grid-cols-3 sm:gap-4 sm:p-5">
         <div className="flex flex-col gap-2">
           <label htmlFor={ids.format} className="font-mono text-[10px] uppercase tracking-widest text-muted sm:text-xs">
-            Formato de salida
+            <span aria-hidden className="sm:hidden">Formato</span>
+            <span className="max-sm:sr-only">Formato de salida</span>
           </label>
           <select
             id={ids.format}
             value={format}
             onChange={(e) => setFormat(e.target.value as OutputFormat)}
-            className="w-full min-w-0 rounded-xl border border-line bg-paper px-3 py-2 font-medium"
+            className="min-h-11 w-full min-w-0 rounded-xl border border-line bg-paper px-3 py-2 font-medium"
           >
             {FORMAT_ORDER.map((f) => (
               <option key={f} value={f}>
@@ -247,7 +248,7 @@ export function Converter() {
           </select>
         </div>
 
-        <div className="order-last col-span-2 flex flex-col gap-2 sm:order-none sm:col-span-1">
+        <div className="order-last col-span-full flex flex-col gap-2 sm:order-none sm:col-span-1">
           <label htmlFor={ids.quality} className="font-mono text-[10px] uppercase tracking-widest text-muted sm:text-xs">
             Calidad {spec.lossy ? `· ${Math.round(quality * 100)}%` : "· sin pérdida"}
           </label>
@@ -260,19 +261,20 @@ export function Converter() {
             value={quality}
             disabled={!spec.lossy}
             onChange={(e) => setQuality(Number(e.target.value))}
-            className="accent-lover disabled:opacity-40"
+            className="h-11 accent-lover disabled:opacity-40"
           />
         </div>
 
         <div className="flex flex-col gap-2">
           <label htmlFor={ids.size} className="font-mono text-[10px] uppercase tracking-widest text-muted sm:text-xs">
-            Tamaño máximo
+            <span aria-hidden className="sm:hidden">Tamaño</span>
+            <span className="max-sm:sr-only">Tamaño máximo</span>
           </label>
           <select
             id={ids.size}
             value={maxSide ?? ""}
             onChange={(e) => setMaxSide(e.target.value ? Number(e.target.value) : null)}
-            className="w-full min-w-0 rounded-xl border border-line bg-paper px-3 py-2 font-medium"
+            className="min-h-11 w-full min-w-0 rounded-xl border border-line bg-paper px-3 py-2 font-medium"
           >
             {SIZE_PRESETS.map((p) => (
               <option key={p.label} value={p.value ?? ""}>
@@ -282,7 +284,7 @@ export function Converter() {
           </select>
         </div>
 
-        <p className="order-last col-span-2 text-[11px] leading-snug text-muted sm:col-span-3 sm:text-xs">
+        <p className="order-last col-span-full text-[11px] leading-snug text-muted sm:text-xs">
           {spec.transparency ? "" : "JPG no admite transparencia: las zonas transparentes quedan en blanco. "}
           {format === "avif" ? "AVIF es el que más comprime, pero tarda más en convertir. " : ""}
           Los metadatos (EXIF, ubicación GPS, modelo de cámara) se eliminan siempre al convertir.
@@ -322,7 +324,7 @@ export function Converter() {
               <span className="hidden sm:inline">Descargar todo (ZIP)</span>
             </button>
           )}
-          <button type="button" onClick={clearAll} disabled={running} className="px-2 text-sm text-muted underline-offset-4 hover:underline sm:ml-auto">
+          <button type="button" onClick={clearAll} disabled={running} className="min-h-11 px-3 text-sm text-muted underline-offset-4 hover:underline sm:ml-auto">
             <span className="sm:hidden">Vaciar</span>
             <span className="hidden sm:inline">Vaciar lista</span>
           </button>
@@ -364,7 +366,7 @@ export function Converter() {
                   href={it.result.url}
                   download={it.result.name}
                   aria-label="Descargar"
-                  className="grid size-10 place-items-center rounded-full bg-ink text-paper hover:bg-lover sm:flex sm:size-auto sm:px-4 sm:py-2 sm:text-sm"
+                  className="grid size-11 shrink-0 place-items-center rounded-full bg-ink text-paper hover:bg-lover sm:flex sm:size-auto sm:min-h-11 sm:items-center sm:px-5 sm:text-sm"
                 >
                   <span aria-hidden className="sm:hidden">↓</span>
                   <span aria-hidden className="hidden sm:inline">Descargar</span>
@@ -375,7 +377,7 @@ export function Converter() {
                 onClick={() => remove(it.id)}
                 disabled={it.status === "working"}
                 aria-label={`Quitar ${it.file.name}`}
-                className="grid size-9 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink disabled:opacity-30"
+                className="grid size-11 shrink-0 place-items-center rounded-full text-muted hover:bg-paper hover:text-ink disabled:opacity-30"
               >
                 ✕
               </button>
