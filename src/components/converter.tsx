@@ -153,6 +153,7 @@ export function Converter() {
   }
 
   const doneCount = items.filter((it) => it.status === "done").length;
+  const convertLabel = `Convertir ${items.length} ${items.length === 1 ? "imagen" : "imágenes"} a ${spec.label}`;
   const hasItems = items.length > 0;
 
   return (
@@ -298,11 +299,18 @@ export function Converter() {
             type="button"
             onClick={convertAll}
             disabled={running}
-            className="flex-1 rounded-full bg-lover px-5 py-3 font-medium text-white transition hover:brightness-110 disabled:opacity-60 sm:flex-none sm:px-6"
+            aria-label={running ? "Convirtiendo…" : convertLabel}
+            className="flex-1 whitespace-nowrap rounded-full bg-lover px-5 py-3 font-medium text-white transition hover:brightness-110 disabled:opacity-60 sm:flex-none sm:px-6"
           >
-            {running
-              ? "Convirtiendo…"
-              : `Convertir ${items.length} ${items.length === 1 ? "imagen" : "imágenes"} a ${spec.label}`}
+            {running ? (
+              "Convirtiendo…"
+            ) : (
+              <>
+                {/* Short text on mobile so it does not wrap next to the ZIP button */}
+                <span aria-hidden className="sm:hidden">Convertir {items.length} → {spec.label}</span>
+                <span aria-hidden className="hidden sm:inline">{convertLabel}</span>
+              </>
+            )}
           </button>
           {doneCount > 1 && (
             <button
