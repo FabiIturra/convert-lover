@@ -6,9 +6,17 @@
  *   nested workers for the multithreaded mode). Served as-is, they work exactly as their
  *   author designed them, multithreading included (we have COOP/COEP).
  *
+ * - pdfjs-dist: build + cmaps, standard fonts, ICC profiles and WASM decoders (JPEG 2000, JBIG2).
+ *   It needs them as fetchable URLs, not as bundled modules.
+ * - mammoth: its browser build (UMD, ~400 KB); the npm entry point depends on Node modules.
+ * - SheetJS (xlsx): the fixed versions are only published on cdn.sheetjs.com, outside npm.
+ *   npm does not verify them, so HERE we check the SHA-512 of the file against a hash pinned in the repo:
+ *   if it does not match, the build fails instead of shipping altered code.
+ *
  * Everything is served from our own domain (CSP 'self'). Runs before `npm run dev` and `npm run build`.
  */
 import { copyFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -70,4 +78,45 @@ for (const codec of ["avif", "webp"]) {
     writeFileSync(file, code);
   }
   console.log(`vendor: ${name} ${versionOf(src)} → /vendor/jsquash-${codec}/`);
+}
+
+// 4) pdf.js: library, worker and the resources it downloads on its own (same origin)
+{
+  const src = packageDir("pdfjs-dist");
+  const dest = join(outDir, "pdfjs");
+  mkdirSync(dest, { recursive: true });
+  for (const f of ["pdf.min.mjs", "pdf.worker.min.mjs"]) copyFileSync(join(src, "build", f), join(dest, f));
+  for (const dir of ["cmaps", "standard_fonts", "wasm", "iccs"]) {
+    if (existsSync(join(src, dir))) cpSync(join(src, dir), join(dest, dir), { recursive: true });
+  }
+  console.log(`vendor: pdfjs-dist ${versionOf(src)} → /vendor/pdfjs/`);
+}
+
+// 5) mammoth (Word → HTML/text), browser build
+{
+  const src = packageDir("mammoth");
+  copyFileSync(join(src, "mammoth.browser.min.js"), join(outDir, "mammoth.browser.min.js"));
+  console.log(`vendor: mammoth ${versionOf(src)} → /vendor/mammoth.browser.min.js`);
+}
+
+// 6) SheetJS with integrity check
+{
+  // SHA-512 of xlsx.mjs 0.20.3, computed from https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs
+  const PINNED = {
+    version: "0.20.3",
+    sha512: "sha512-JWSJtOCvsi2SntoiA7IjQpOGKo0pa/qk7AMDqIFGatZxl3FLEumdrFboAC309HvKvf3K1ey/FTce9c0k1O+S8A==",
+  };
+  // Its "exports" does not expose ./package.json: resolve the main entry and walk up to the root
+  const src = packageDir("xlsx");
+  const version = versionOf(src);
+  const file = readFileSync(join(src, "xlsx.mjs"));
+  const actual = "sha512-" + createHash("sha512").update(file).digest("base64");
+  if (version !== PINNED.version || actual !== PINNED.sha512) {
+    throw new Error(
+      `SheetJS no coincide con la versión fijada.\n  esperado: ${PINNED.version} ${PINNED.sha512}\n  obtenido: ${version} ${actual}\n` +
+        "Si actualizaste SheetJS a propósito, calcula el hash nuevo desde cdn.sheetjs.com y actualiza PINNED.",
+    );
+  }
+  writeFileSync(join(outDir, "xlsx.mjs"), file);
+  console.log(`vendor: SheetJS ${version} (SHA-512 verificado) → /vendor/xlsx.mjs`);
 }

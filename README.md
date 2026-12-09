@@ -21,7 +21,7 @@ npm run build && npm run test:e2e   # E2E (Playwright: Chromium, Firefox, WebKit
 | 1 | Imágenes: PNG, JPG, WebP, AVIF, GIF, BMP, SVG, HEIC; borrado de EXIF; descarga en ZIP | ✅ |
 | 1b | HEIC en todos los navegadores y AVIF/WebP universal (WASM, carga diferida) | ✅ |
 | 1c | Diseño responsive + salida GIF, BMP, SVG vectorizado y SVG con imagen | ✅ |
-| 2 | Documentos: PDF, DOCX→HTML, XLSX↔CSV, imágenes→PDF | ⏳ |
+| 2 | Documentos: PDF→imágenes/texto, unir PDFs, imágenes→PDF, Word→HTML/TXT, Excel/ODS/XLS↔CSV/JSON/XLSX, Markdown→HTML | ✅ |
 | 3 | Video y audio con ffmpeg.wasm | ⏳ |
 | 4 | Endurecimiento: CSP con nonces, SRI, E2E completas | ⏳ |
 
@@ -36,5 +36,12 @@ Commits con Conventional Commits (`feat:`, `fix:`, `chore:`, `test:`).
 | [@jsquash/avif](https://github.com/jamsinclair/jsquash), [@jsquash/webp](https://github.com/jamsinclair/jsquash) | Codificar AVIF/WebP cuando el navegador no puede | Apache-2.0 |
 | [gifenc](https://github.com/mattdesl/gifenc) | Codificar GIF | MIT |
 | [imagetracerjs](https://github.com/jankovicsandras/imagetracerjs) | Vectorizar a SVG | Unlicense (dominio público) |
+| [pdf.js](https://github.com/mozilla/pdf.js) (pdfjs-dist) | Leer y renderizar PDF | Apache-2.0 |
+| [pdf-lib](https://github.com/Hopding/pdf-lib) | Unir PDFs, imágenes a PDF | MIT |
+| [mammoth](https://github.com/mwilliamson/mammoth.js) | Word (DOCX) a HTML/texto | BSD-2-Clause |
+| [SheetJS CE](https://sheetjs.com) 0.20.3 | Excel/ODS/CSV | Apache-2.0 |
+| [marked](https://github.com/markedjs/marked) | Markdown a HTML | MIT |
+
+> **SheetJS** se instala desde su sitio oficial (cdn.sheetjs.com), porque las versiones corregidas (CVE-2023-30533 y ReDoS) no están en npm. Como npm no verifica ese origen, `scripts/copy-vendor.mjs` comprueba el **SHA-512** del archivo contra un hash fijado en el repo, y el build falla si no coincide.
 
 libheif se carga como un módulo independiente y sin modificar, y solo cuando se convierte un HEIC.

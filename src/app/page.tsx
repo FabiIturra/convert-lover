@@ -1,4 +1,4 @@
-import { Converter } from "@/components/converter";
+import { Workspace } from "@/components/workspace";
 import { EngineStatus } from "@/components/engine-status";
 
 const PAIRS = [
@@ -17,9 +17,9 @@ const CATEGORIES = [
   {
     n: "02",
     name: "Documentos",
-    formats: "PDF · DOCX · XLSX · CSV · MD",
-    status: "Fase 2",
-    active: false,
+    formats: "PDF · DOCX · XLSX · XLS · ODS · CSV · MD",
+    status: "Disponible",
+    active: true,
   },
   {
     n: "03",
@@ -57,7 +57,7 @@ export default function Home() {
         </p>
       </section>
 
-      <Converter />
+      <Workspace />
 
       <div className="-mx-5 my-14 overflow-hidden border-y border-ink py-4 sm:-mx-8" aria-hidden>
         <div className="marquee-track flex w-max gap-10 whitespace-nowrap font-mono text-sm uppercase tracking-widest">
