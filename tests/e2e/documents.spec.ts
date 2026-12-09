@@ -23,13 +23,20 @@ const zipNames = async (buf: Buffer) =>
 const pdfPages = async (buf: Buffer) => (await PDFDocument.load(buf)).getPageCount();
 
 async function convertOne(page: Page, file: string, output?: string) {
+  // If the conversion fails, show the app's message and the console errors instead of a bare timeout
+  const consoleErrors: string[] = [];
+  page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
+  page.on("pageerror", (e) => consoleErrors.push(String(e)));
   await page.goto("/#documentos");
   await page.getByTestId("doc-input").setInputFiles(fixture(file));
   const item = page.getByTestId("doc-item");
   await expect(item).toHaveAttribute("data-status", "ready");
   if (output) await item.getByTestId("doc-output").selectOption(output);
   await page.getByRole("button", { name: /^Convertir 1 archivo/ }).click();
-  await expect(item).toHaveAttribute("data-status", "done", { timeout: 30_000 });
+  await expect(item).toHaveAttribute("data-status", /^(done|error)$/, { timeout: 30_000 });
+  if ((await item.getAttribute("data-status")) === "error") {
+    throw new Error(`Conversion failed: ${await item.innerText()}\nConsole: ${consoleErrors.join(" | ") || "(none)"}`);
+  }
   return item;
 }
 
