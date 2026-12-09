@@ -8,6 +8,13 @@ import { detectContainer } from "../../src/lib/media-detect";
 const dir = join(process.cwd(), "tests", "fixtures", "media");
 const fixture = (name: string) => ({ name, mimeType: "application/octet-stream", buffer: readFileSync(join(dir, name)) });
 
+/** ISO BMFF with a video track: a "hdlr" box whose handler type is "vide". */
+function hasVideoTrack(b: Uint8Array): boolean {
+  const s = Buffer.from(b).toString("latin1");
+  for (let i = s.indexOf("hdlr"); i !== -1; i = s.indexOf("hdlr", i + 4)) if (s.slice(i + 12, i + 16) === "vide") return true;
+  return false;
+}
+
 /** Reads the generated file straight from its blob: URL (it does not depend on the download event). */
 async function resultBytes(page: Page, scope: Locator): Promise<Uint8Array> {
   const href = await scope.getByRole("link", { name: "Descargar" }).getAttribute("href");
@@ -62,7 +69,14 @@ test.describe("Video y audio", () => {
       const item = await convertOne(page, input, output);
       const bytes = await resultBytes(page, item);
       expect(bytes.length).toBeGreaterThan(1000);
-      expect(detectContainer(bytes)).toBe(container);
+      if (container === "m4a") {
+        // An .m4a is AAC inside MP4: the major brand may be "M4A " or the generic "isom" (Mediabunny,
+        // ffmpeg's mp4 muxer); what matters is that it is ISO BMFF with audio and no video track
+        expect(["m4a", "mp4"]).toContain(detectContainer(bytes));
+        expect(hasVideoTrack(bytes)).toBe(false);
+      } else {
+        expect(detectContainer(bytes)).toBe(container);
+      }
       await expect(item).toContainText(`.${output}`);
     });
   }
