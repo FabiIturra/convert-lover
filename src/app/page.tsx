@@ -24,9 +24,9 @@ const CATEGORIES = [
   {
     n: "03",
     name: "Video y audio",
-    formats: "MP4 · MOV · WEBM · GIF · MP3 · WAV",
-    status: "Fase 3",
-    active: false,
+    formats: "MP4 · MOV · WEBM · MKV · MP3 · WAV · FLAC",
+    status: "Disponible",
+    active: true,
   },
 ];
 
