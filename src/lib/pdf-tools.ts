@@ -14,7 +14,8 @@ interface PdfPage {
   getTextContent(): Promise<{ items: Array<{ str?: string; hasEOL?: boolean }> }>;
   cleanup(): void;
 }
-interface PdfDoc { numPages: number; getPage(n: number): Promise<PdfPage>; destroy(): Promise<void> }
+// pdf.js 6 removed PDFDocumentProxy.destroy(): resources are freed through the loading task
+interface PdfDoc { numPages: number; getPage(n: number): Promise<PdfPage>; loadingTask: { destroy(): Promise<void> } }
 interface PdfjsLib {
   GlobalWorkerOptions: { workerSrc: string };
   getDocument(src: Record<string, unknown>): { promise: Promise<PdfDoc> };
@@ -95,7 +96,7 @@ export async function pdfToImages(
     }
     return out;
   } finally {
-    await doc.destroy();
+    await doc.loadingTask.destroy();
   }
 }
 
@@ -120,6 +121,6 @@ export async function pdfToText(file: Blob, baseName: string): Promise<OutFile[]
     }
     return [{ name: `${baseName}.txt`, blob: new Blob(["﻿", body], { type: "text/plain;charset=utf-8" }) }];
   } finally {
-    await doc.destroy();
+    await doc.loadingTask.destroy();
   }
 }
