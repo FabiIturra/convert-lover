@@ -32,6 +32,16 @@ Todas las conversiones se hacen **en el navegador del usuario** (WebAssembly + W
 | Markdown → HTML: el HTML crudo se escapa, y los links `javascript:` se neutralizan | `src/workers/doc.worker.ts`, `src/lib/html-doc.ts` |
 | Conversión en un worker separado; si se cae por falta de memoria, se recrea | `src/lib/doc-client.ts` |
 
+## Video y audio
+| Control | Dónde |
+|---|---|
+| Contenedor detectado por magic bytes (MP4/MOV, WebM/MKV, AVI, WAV, MP3, OGG, FLAC, AAC, WMV, FLV, MPEG-TS), no por extensión | `src/lib/media-detect.ts` |
+| Límites: 2 GB con el motor del navegador (lee el archivo por partes) y 1 GB con el de compatibilidad (la salida vive en la memoria WASM de 32 bits) | `src/lib/media-formats.ts` |
+| Conversión en un worker separado (Mediabunny + WebCodecs); si se cae por memoria, se recrea | `src/lib/media-client.ts`, `src/workers/media.worker.ts` |
+| ffmpeg.wasm servido desde el mismo dominio, sin CDN, y descargado solo si hace falta; la entrada se monta con WORKERFS (no se copia a la memoria WASM) | `scripts/copy-vendor.mjs`, `src/lib/ffmpeg-fallback.ts` |
+| Los metadatos del original (título, autor, GPS de cámaras y teléfonos) no se copian, en ninguno de los dos motores (`tags: {}` / `-map_metadata -1`) | `src/workers/media.worker.ts`, `src/lib/media-formats.ts` |
+| Cancelar detiene de verdad el trabajo: cancela la conversión de Mediabunny o termina el worker de ffmpeg | `src/lib/media-client.ts` |
+
 ## Pendiente por fase
 - Fase 4: CSP con nonces (quitar `'unsafe-inline'`) y SRI en los binarios WASM.
 
