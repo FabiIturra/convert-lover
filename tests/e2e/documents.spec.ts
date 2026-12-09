@@ -1,13 +1,15 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { join } from "node:path";
 import { PDFDocument } from "pdf-lib";
 import { listZipEntries } from "../../src/lib/zip-inspect";
 import { FIXTURES } from "../../src/lib/test-fixtures";
 
 // Real files: python-docx, openpyxl, reportlab and LibreOffice (see tests/fixtures/docs)
-const dir = fileURLToPath(new URL("../fixtures/docs/", import.meta.url));
-const fixture = (name: string) => ({ name, mimeType: "application/octet-stream", buffer: readFileSync(dir + name) });
+// Playwright compiles specs as CommonJS (no "type": "module"), so import.meta is unavailable;
+// it always runs from the repo root, where playwright.config.ts lives.
+const dir = join(process.cwd(), "tests", "fixtures", "docs");
+const fixture = (name: string) => ({ name, mimeType: "application/octet-stream", buffer: readFileSync(join(dir, name)) });
 
 /** Reads the generated file straight from its blob: URL (it does not depend on the download event). */
 async function resultBytes(page: Page, scope: Locator): Promise<Buffer> {
