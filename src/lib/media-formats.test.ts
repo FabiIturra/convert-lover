@@ -75,6 +75,12 @@ describe("ffmpegArgs", () => {
     expect(ffmpegArgs("i", "o.mp4", "mp4", opts)).not.toContain("-vf");
   });
 
+  it("safe codecs only change the outputs that use VP9 or Opus", () => {
+    expect(ffmpegArgs("i", "o.webm", "webm", opts, null, true)).toEqual(expect.arrayContaining(["libvpx", "libvorbis"]));
+    expect(ffmpegArgs("i", "o.ogg", "ogg", opts, null, true)).toContain("libvorbis");
+    expect(ffmpegArgs("i", "o.mp4", "mp4", opts, null, true)).toEqual(ffmpegArgs("i", "o.mp4", "mp4", opts));
+  });
+
   it("quality changes the CRF", () => {
     const crf = (q: "alta" | "baja") => {
       const a = ffmpegArgs("i", "o.mp4", "mp4", { resolution: "original", quality: q });

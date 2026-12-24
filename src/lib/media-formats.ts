@@ -33,13 +33,13 @@ export interface MediaOutputSpec {
 
 export const MEDIA_OUTPUTS: Record<MediaOutput, MediaOutputSpec> = {
   mp4: { label: "MP4 (H.264 / AAC)", short: "MP4", ext: "mp4", mime: "video/mp4", kind: "video", note: "MP4 es el formato que se reproduce en todos lados." },
-  webm: { label: "WebM (VP9 / Opus)", short: "WebM", ext: "webm", mime: "video/webm", kind: "video" },
+  webm: { label: "WebM", short: "WebM", ext: "webm", mime: "video/webm", kind: "video" },
   mov: { label: "MOV (QuickTime)", short: "MOV", ext: "mov", mime: "video/quicktime", kind: "video" },
   mkv: { label: "MKV (Matroska)", short: "MKV", ext: "mkv", mime: "video/x-matroska", kind: "video", note: "MKV conserva el códec original cuando puede, así que es la conversión más rápida." },
   mp3: { label: "MP3", short: "MP3", ext: "mp3", mime: "audio/mpeg", kind: "audio" },
   m4a: { label: "M4A (AAC)", short: "M4A", ext: "m4a", mime: "audio/mp4", kind: "audio" },
   wav: { label: "WAV (sin compresión)", short: "WAV", ext: "wav", mime: "audio/wav", kind: "audio", note: "WAV no comprime: el archivo queda mucho más grande." },
-  ogg: { label: "OGG (Opus)", short: "OGG", ext: "ogg", mime: "audio/ogg", kind: "audio" },
+  ogg: { label: "OGG", short: "OGG", ext: "ogg", mime: "audio/ogg", kind: "audio" },
   flac: { label: "FLAC (sin pérdida)", short: "FLAC", ext: "flac", mime: "audio/flac", kind: "audio", note: "FLAC no pierde calidad, pero no recupera la que el original ya había perdido." },
 };
 
@@ -84,6 +84,7 @@ export function targetHeight(resolution: Resolution, sourceHeight: number | null
 
 const CRF_X264: Record<MediaQuality, number> = { alta: 20, media: 24, baja: 30 };
 const CRF_VP9: Record<MediaQuality, number> = { alta: 31, media: 36, baja: 42 };
+const VP8_MAX_BITRATE: Record<MediaQuality, string> = { alta: "8M", media: "4M", baja: "1500k" };
 const AUDIO_KBPS: Record<MediaQuality, number> = { alta: 192, media: 128, baja: 96 };
 const MP3_VBR: Record<MediaQuality, number> = { alta: 2, media: 4, baja: 6 }; // LAME -q:a (0 = best)
 
@@ -97,9 +98,10 @@ const toneMapFilter = (hdr: HdrTransfer) =>
 
 /**
  * ffmpeg arguments for each output. Fast presets: in WASM without SIMD-heavy
- * paths every frame counts. Scaling never enlarges (min(height, ih)) and keeps even sizes (-2).
+ * paths every frame counts. safeCodecs: VP8/Vorbis instead of VP9/Opus, whose WASM build crashes with some files.
+ * Scaling never enlarges (min(height, ih)) and keeps even sizes (-2).
  */
-export function ffmpegArgs(input: string, output: string, out: MediaOutput, opts: MediaOptions, hdr: HdrTransfer | null = null): string[] {
+export function ffmpegArgs(input: string, output: string, out: MediaOutput, opts: MediaOptions, hdr: HdrTransfer | null = null, safeCodecs = false): string[] {
   const args = ["-hide_banner", "-nostdin", "-i", input, "-map_metadata", "-1"];
   const spec = MEDIA_OUTPUTS[out];
   const kbps = `${AUDIO_KBPS[opts.quality]}k`;
@@ -112,7 +114,12 @@ export function ffmpegArgs(input: string, output: string, out: MediaOutput, opts
     if (hdr) filters.push(toneMapFilter(hdr));
     if (filters.length > 0) args.push("-vf", filters.join(","));
     if (hdr) args.push("-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709");
-    if (out === "webm") {
+    if (out === "webm" && safeCodecs) {
+      args.push(
+        "-c:v", "libvpx", "-b:v", VP8_MAX_BITRATE[opts.quality], "-crf", "10", "-deadline", "realtime", "-cpu-used", "5",
+        "-c:a", "libvorbis", "-b:a", kbps,
+      );
+    } else if (out === "webm") {
       args.push(
         "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", String(CRF_VP9[opts.quality]),
         "-deadline", "realtime", "-cpu-used", "8", "-row-mt", "1",
@@ -131,7 +138,7 @@ export function ffmpegArgs(input: string, output: string, out: MediaOutput, opts
       case "mp3": args.push("-c:a", "libmp3lame", "-q:a", String(MP3_VBR[opts.quality])); break;
       case "m4a": args.push("-c:a", "aac", "-b:a", kbps, "-movflags", "+faststart"); break;
       case "wav": args.push("-c:a", "pcm_s16le"); break;
-      case "ogg": args.push("-c:a", "libopus", "-b:a", kbps); break;
+      case "ogg": args.push("-c:a", safeCodecs ? "libvorbis" : "libopus", "-b:a", kbps); break;
       case "flac": args.push("-c:a", "flac"); break;
     }
   }

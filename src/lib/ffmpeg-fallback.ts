@@ -59,6 +59,9 @@ function lastError(): string {
   return line ? line.trim().slice(0, 160) : "ffmpeg no pudo procesar el archivo.";
 }
 
+/** The WASM core itself crashed: that instance cannot be used again. */
+class CoreCrash extends Error {}
+
 export async function convertWithFFmpeg(
   file: File,
   out: MediaOutput,
@@ -66,7 +69,25 @@ export async function convertWithFFmpeg(
   hdr: HdrTransfer | null,
   progress?: (p: number) => void,
 ): Promise<Blob> {
-  const ff = await getFFmpeg();
+  try {
+    return await runFFmpeg(file, out, options, hdr, false, progress);
+  } catch (e) {
+    // VP9 and Opus crash with some files in this build: one more try with the older codecs
+    if (e instanceof CoreCrash && (out === "webm" || out === "ogg")) return runFFmpeg(file, out, options, hdr, true, progress);
+    throw e;
+  }
+}
+
+async function runFFmpeg(
+  file: File,
+  out: MediaOutput,
+  options: MediaOptions,
+  hdr: HdrTransfer | null,
+  safeCodecs: boolean,
+  progress: ((p: number) => void) | undefined,
+): Promise<Blob> {
+  const current = getFFmpeg();
+  const ff = await current;
   const dir = `/in${++jobs}`;
   const outName = `/salida${jobs}.${MEDIA_OUTPUTS[out].ext}`;
   // Simple name inside the virtual FS: the user's name may have characters that confuse the CLI
@@ -76,17 +97,17 @@ export async function convertWithFFmpeg(
   await ff.createDir(dir);
   await ff.mount("WORKERFS", { files: [safe] }, dir);
   try {
-    const code = await ff.exec(ffmpegArgs(`${dir}/${safe.name}`, outName, out, options, hdr));
+    const code = await ff.exec(ffmpegArgs(`${dir}/${safe.name}`, outName, out, options, hdr, safeCodecs));
     if (code !== 0) throw new Error(lastError());
     const data = await ff.readFile(outName);
     if (typeof data === "string" || data.byteLength === 0) throw new Error("ffmpeg no generó el archivo de salida.");
     return new Blob([data as Uint8Array<ArrayBuffer>], { type: MEDIA_OUTPUTS[out].mime });
   } catch (e) {
-    if (e instanceof Error) throw e;
-    // The WASM core itself crashed (it rejects with plain text). That instance is unusable: start fresh next time
-    console.error("ffmpeg.wasm:", e, "\n", logTail.join("\n"));
+    if (e instanceof Error || instance !== current) throw e; // a normal failure, or it was canceled
+    // A crash of the core rejects with plain text: start fresh next time
+    console.warn("ffmpeg.wasm:", e, "\n", logTail.join("\n"));
     stopFFmpeg();
-    throw new Error("El motor de compatibilidad no pudo con este archivo. Prueba con otro formato de salida.");
+    throw new CoreCrash("El motor de compatibilidad no pudo con este archivo. Prueba con otro formato de salida.");
   } finally {
     onProgress = null;
     await ff.unmount(dir).catch(() => undefined);

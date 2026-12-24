@@ -50,6 +50,9 @@ export function Converter() {
   const [dragging, setDragging] = useState(false);
   const [announce, setAnnounce] = useState("");
 
+  // Latest list, readable from handlers: files are identified in the background, so the list of the last
+  // render can already be old, and saving it back would undo what just finished
+  const itemsRef = useRef<Item[]>([]);
   const engineRef = useRef<ConversionEngine | null>(null);
   const urlsRef = useRef(new Set<string>());
   const wantedRef = useRef<Target | null>(null); // latest choice, for files still being identified
@@ -78,14 +81,18 @@ export function Converter() {
     urlsRef.current.delete(url);
   };
 
-  const patch = useCallback((id: string, changes: Partial<Item>) => {
-    setItems((prev) => prev.map((it) => (it.id === id ? { ...it, ...changes } : it)));
+  const commit = useCallback((next: Item[]) => {
+    itemsRef.current = next;
+    setItems(next);
   }, []);
+  const patch = useCallback((id: string, changes: Partial<Item>) => {
+    commit(itemsRef.current.map((it) => (it.id === id ? { ...it, ...changes } : it)));
+  }, [commit]);
 
   const addFiles = useCallback((files: Iterable<File>) => {
     const added = Array.from(files).map<Item>((file) => ({ id: crypto.randomUUID(), file, status: "checking" }));
     if (added.length === 0) return;
-    setItems((prev) => [...prev, ...added]);
+    commit([...itemsRef.current, ...added]);
     setAnnounce(`${plural(added.length)} en la lista`);
     engineRef.current ??= new ConversionEngine();
     const { probe } = engineRef.current;
@@ -98,7 +105,7 @@ export function Converter() {
         (e: unknown) => patch(id, { status: "error", error: e instanceof Error ? e.message : "No se pudo leer el archivo." }),
       );
     }
-  }, [patch]);
+  }, [commit, patch]);
 
   // Paste with Ctrl/Cmd+V (screenshots, etc.)
   useEffect(() => {
@@ -124,7 +131,7 @@ export function Converter() {
   }
   /** Applies a change to the list, undoing the joined PDF if the change touches it. */
   function update(next: Item[], touchesJoin: boolean) {
-    setItems(touchesJoin ? dropJoined(next) : next);
+    commit(touchesJoin ? dropJoined(next) : next);
   }
 
   function choose(t: Target | null) {
@@ -141,39 +148,40 @@ export function Converter() {
   /** "A": applies to every file (of the chosen type, if any) that can become that. */
   function changeTo(t: Target | null) {
     choose(t);
-    const next = items.map((it) => {
+    const before = itemsRef.current;
+    const next = before.map((it) => {
       if (!it.info || (from && sourceId(from) !== sourceId(it.info.source))) return it;
       const target = t ? matchTarget(it.info.source, t) : defaultTarget(it.info.source);
       return !target || target === it.target ? it : { ...reset(it), target };
     });
-    update(next, next.some((it, i) => it !== items[i] && (it.target === "join-pdf" || items[i]!.target === "join-pdf")));
+    update(next, next.some((it, i) => it !== before[i] && (it.target === "join-pdf" || before[i]!.target === "join-pdf")));
   }
 
   function changeTarget(item: Item, target: Target) {
-    update(items.map((it) => (it.id === item.id ? { ...reset(it), target } : it)), target === "join-pdf" || item.target === "join-pdf");
+    update(itemsRef.current.map((it) => (it.id === item.id ? { ...reset(it), target } : it)), target === "join-pdf" || item.target === "join-pdf");
   }
 
   function changeSettings(changes: Partial<Settings>) {
     setSettings((s) => ({ ...s, ...changes }));
     const engines = (Object.keys(changes) as (keyof Settings)[]).flatMap((k) => AFFECTS[k]);
     const hit = (it: Item) => it.status === "done" && it.target !== undefined && engines.includes(engineOf(it.target));
-    update(items.map((it) => (hit(it) ? reset(it) : it)), engines.includes("join-pdf"));
+    update(itemsRef.current.map((it) => (hit(it) ? reset(it) : it)), engines.includes("join-pdf"));
   }
 
   function remove(item: Item) {
     revoke(item.result?.url);
-    update(items.filter((it) => it.id !== item.id), item.target === "join-pdf");
+    update(itemsRef.current.filter((it) => it.id !== item.id), item.target === "join-pdf");
   }
 
   function swap(a: Item, b: Item) {
-    update(items.map((it) => (it.id === a.id ? b : it.id === b.id ? a : it)), true);
+    update(itemsRef.current.map((it) => (it.id === a.id ? b : it.id === b.id ? a : it)), true);
   }
 
   function clearAll() {
     items.forEach((it) => revoke(it.result?.url));
     revoke(joined?.url);
     setJoined(null);
-    setItems([]);
+    commit([]);
     setAnnounce("Lista vaciada");
   }
 
@@ -199,7 +207,7 @@ export function Converter() {
       revoke(joined?.url);
       setJoined(null);
     }
-    setItems(items.map((it) => (inBatch.has(it.id) ? { ...reset(it), status: "working", phase: "En espera…" } : it)));
+    commit(itemsRef.current.map((it) => (inBatch.has(it.id) ? { ...reset(it), status: "working", phase: "En espera…" } : it)));
 
     const idle = { phase: undefined, progress: undefined };
     const result = await engine.run(jobs, settings, {
