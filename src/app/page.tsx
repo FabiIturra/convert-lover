@@ -1,33 +1,15 @@
-import { Workspace } from "@/components/workspace";
+import { Converter } from "@/components/converter";
 import { EngineStatus } from "@/components/engine-status";
 
 const PAIRS = [
   "HEIC → JPG", "PNG → WEBP", "JPG → AVIF", "SVG → PNG", "PDF → PNG", "DOCX → HTML",
-  "XLSX → CSV", "MOV → MP4", "MP4 → GIF", "WAV → MP3", "IMG → PDF", "WEBM → MP4",
+  "XLSX → CSV", "MOV → MP4", "MP4 → MP3", "WAV → MP3", "IMG → PDF", "WEBM → MP4",
 ];
 
 const CATEGORIES = [
-  {
-    n: "01",
-    name: "Imágenes",
-    formats: "PNG · JPG · WEBP · AVIF · HEIC · SVG · GIF · BMP",
-    status: "Disponible",
-    active: true,
-  },
-  {
-    n: "02",
-    name: "Documentos",
-    formats: "PDF · DOCX · XLSX · XLS · ODS · CSV · MD",
-    status: "Disponible",
-    active: true,
-  },
-  {
-    n: "03",
-    name: "Video y audio",
-    formats: "MP4 · MOV · WEBM · GIF · MP3 · WAV",
-    status: "Fase 3",
-    active: false,
-  },
+  { n: "01", name: "Imágenes", formats: "PNG · JPG · WEBP · AVIF · HEIC · SVG · GIF · BMP" },
+  { n: "02", name: "Documentos", formats: "PDF · DOCX · XLSX · XLS · ODS · CSV · MD" },
+  { n: "03", name: "Video y audio", formats: "MP4 · MOV · WEBM · MKV · AVI · WMV · MP3 · WAV · M4A · OGG · FLAC" },
 ];
 
 const PRINCIPLES = [
@@ -57,7 +39,7 @@ export default function Home() {
         </p>
       </section>
 
-      <Workspace />
+      <Converter />
 
       <div className="-mx-5 my-14 overflow-hidden border-y border-ink py-4 sm:-mx-8" aria-hidden>
         <div className="marquee-track flex w-max gap-10 whitespace-nowrap font-mono text-sm uppercase tracking-widest">
@@ -75,19 +57,12 @@ export default function Home() {
         </h2>
         <ul className="divide-y divide-line border-y border-line">
           {CATEGORIES.map((c) => (
-            <li key={c.n} className="grid grid-cols-[3rem_1fr] items-baseline gap-4 py-6 sm:grid-cols-[4rem_1fr_auto]">
+            <li key={c.n} className="grid grid-cols-[3rem_1fr] items-baseline gap-4 py-6 sm:grid-cols-[4rem_1fr]">
               <span className="font-mono text-sm text-muted">{c.n}</span>
-              <div>
-                <p className="font-display text-4xl">{c.name}</p>
+              <div className="min-w-0">
+                <p className="font-display text-3xl sm:text-4xl">{c.name}</p>
                 <p className="mt-1 font-mono text-xs text-muted">{c.formats}</p>
               </div>
-              <span
-                className={`col-start-2 w-fit rounded-full px-3 py-1 font-mono text-xs sm:col-start-auto ${
-                  c.active ? "bg-ink text-paper" : "border border-line text-muted"
-                }`}
-              >
-                {c.status}
-              </span>
             </li>
           ))}
         </ul>

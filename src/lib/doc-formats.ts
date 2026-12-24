@@ -13,8 +13,8 @@ export interface DocOutputSpec {
 }
 
 export const DOC_OUTPUTS: Record<DocOutput, DocOutputSpec> = {
-  "pdf-png": { label: "Imágenes PNG (una por página)" },
-  "pdf-jpg": { label: "Imágenes JPG (una por página)" },
+  "pdf-png": { label: "PNG (una por página)" },
+  "pdf-jpg": { label: "JPG (una por página)" },
   "pdf-txt": { label: "Texto (TXT)", note: "Solo extrae texto real: un PDF escaneado (foto de papel) no tiene texto que extraer." },
   "docx-html": { label: "HTML", note: "Conserva títulos, listas, tablas, links e imágenes; no el diseño exacto de la página." },
   "docx-txt": { label: "Texto (TXT)" },
@@ -37,7 +37,7 @@ export const OUTPUTS_BY_KIND: Record<DocKind, DocOutput[]> = {
   ods: ["sheet-xlsx", "sheet-csv", "sheet-json"],
   csv: ["sheet-xlsx", "sheet-json"],
   md: ["md-html"],
-  image: [], // images become PDF via the "Imágenes a PDF" mode
+  image: [], // images have their own targets (see targets.ts)
 };
 
 export const DOC_LIMITS = {

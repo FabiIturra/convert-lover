@@ -9,6 +9,8 @@
  * - pdfjs-dist: build + cmaps, standard fonts, ICC profiles and WASM decoders (JPEG 2000, JBIG2).
  *   It needs them as fetchable URLs, not as bundled modules.
  * - mammoth: its browser build (UMD, ~400 KB); the npm entry point depends on Node modules.
+ * - ffmpeg.wasm (compatibility engine for video/audio): the @ffmpeg/ffmpeg class + its worker, and the
+ *   single-thread core (~31 MB of WASM). It is only downloaded when Mediabunny/WebCodecs cannot do a job.
  * - SheetJS (xlsx): the fixed versions are only published on cdn.sheetjs.com, outside npm.
  *   npm does not verify them, so HERE we check the SHA-512 of the file against a hash pinned in the repo:
  *   if it does not match, the build fails instead of shipping altered code.
@@ -119,4 +121,31 @@ for (const codec of ["avif", "webp"]) {
   }
   writeFileSync(join(outDir, "xlsx.mjs"), file);
   console.log(`vendor: SheetJS ${version} (SHA-512 verificado) → /vendor/xlsx.mjs`);
+}
+
+// 7) ffmpeg.wasm: the FFmpeg class creates its own module worker (classWorkerURL) and that worker
+//    loads the core by URL. All of it served as is, from our domain, outside the bundler (decision 9).
+{
+  const src = packageDir("@ffmpeg/ffmpeg");
+  const dest = join(outDir, "ffmpeg");
+  mkdirSync(dest, { recursive: true });
+  for (const f of readdirSync(join(src, "dist", "esm"))) {
+    if (!/\.js$/.test(f)) continue; // without .d.ts or maps
+    const code = readFileSync(join(src, "dist", "esm", f), "utf8");
+    const bare = code.match(/(?:\bfrom\s+|^\s*import\s+)(['"])(?![./])([^'"]+)\1/m);
+    if (bare) throw new Error(`@ffmpeg/ffmpeg/${f} importa "${bare[2]}": el navegador no puede resolverlo.`);
+    writeFileSync(join(dest, f), code);
+  }
+  for (const f of ["index.js", "classes.js", "worker.js"]) {
+    if (!existsSync(join(dest, f))) throw new Error(`Falta @ffmpeg/ffmpeg/dist/esm/${f} (¿cambió la estructura del paquete?).`);
+  }
+  console.log(`vendor: @ffmpeg/ffmpeg ${versionOf(src)} → /vendor/ffmpeg/`);
+
+  // Single-thread core: no SharedArrayBuffer or pthread workers; it is the fallback, so reliability > speed
+  const core = packageDir("@ffmpeg/core");
+  const coreDest = join(outDir, "ffmpeg-core");
+  mkdirSync(coreDest, { recursive: true });
+  for (const f of ["ffmpeg-core.js", "ffmpeg-core.wasm"]) copyFileSync(join(core, "dist", "esm", f), join(coreDest, f));
+  const mb = (statSync(join(coreDest, "ffmpeg-core.wasm")).size / 1024 / 1024).toFixed(1);
+  console.log(`vendor: @ffmpeg/core ${versionOf(core)} (${mb} MB de WASM) → /vendor/ffmpeg-core/`);
 }

@@ -1,35 +1,10 @@
 import type { NextConfig } from "next";
+import { buildCsp } from "./src/lib/csp";
 
 const isDev = process.env.NODE_ENV !== "production";
-// Vercel always serves over HTTPS (plus HSTS). Outside Vercel (CI, `next start` on localhost) it is
-// omitted: WebKit also applies it to http://localhost, upgrades scripts to https:// and breaks the page.
-const onVercel = process.env.VERCEL === "1";
-
-/**
- * Content-Security-Policy
- * - 'wasm-unsafe-eval': lets the browser compile WASM (ffmpeg.wasm, jSquash, libheif) without allowing eval() for JS.
- * - blob: in worker/img/media/connect: converted files and workers live as blob: URLs in memory.
- * - 'unsafe-inline' in script-src: Next.js App Router injects inline scripts. Phase 4 swaps this for nonces.
- * - 'unsafe-eval' in dev only: React Fast Refresh needs it.
- */
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'${isDev ? " 'unsafe-eval'" : ""}`,
-  "style-src 'self' 'unsafe-inline'",
-  "img-src 'self' blob: data:",
-  "media-src 'self' blob:",
-  "font-src 'self'",
-  "worker-src 'self' blob:",
-  `connect-src 'self' blob:${isDev ? " ws:" : ""}`,
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'none'",
-  ...(onVercel ? ["upgrade-insecure-requests"] : []),
-].join("; ");
+const onVercel = process.env.VERCEL === "1"; // always HTTPS
 
 const securityHeaders = [
-  { key: "Content-Security-Policy", value: csp },
   // COOP + COEP = cross-origin isolation, so SharedArrayBuffer works (multithreaded ffmpeg.wasm)
   { key: "Cross-Origin-Opener-Policy", value: "same-origin" },
   { key: "Cross-Origin-Embedder-Policy", value: "require-corp" },
@@ -40,11 +15,18 @@ const securityHeaders = [
   { key: "Strict-Transport-Security", value: "max-age=63072000; includeSubDomains; preload" },
 ];
 
+// Pages get theirs in src/proxy.ts, with a nonce. Workers obey the CSP of their own file, so static files need one too.
+const staticCsp = [{ key: "Content-Security-Policy", value: buildCsp({ dev: isDev, https: onVercel }) }];
+
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   reactStrictMode: true,
   async headers() {
-    return [{ source: "/:path*", headers: securityHeaders }];
+    return [
+      { source: "/:path*", headers: securityHeaders },
+      { source: "/_next/static/:path*", headers: staticCsp },
+      { source: "/vendor/:path*", headers: staticCsp },
+    ];
   },
 };
 

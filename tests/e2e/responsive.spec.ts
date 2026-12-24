@@ -32,7 +32,7 @@ for (const vp of VIEWPORTS) {
     test("no horizontal scroll and 44 px touch targets", async ({ page }) => {
       await page.goto("/");
       await addFiles(page, 3);
-      await page.getByRole("button", { name: /^Convertir 3 imágenes/ }).click();
+      await page.getByRole("button", { name: /^Convertir 3 archivos/ }).click();
       await expect(page.locator('[data-testid="file-item"][data-status="done"]')).toHaveCount(3);
 
       const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
@@ -52,14 +52,14 @@ for (const vp of VIEWPORTS) {
       expect(small, "controls under 44 px").toEqual([]);
     });
 
-    test("options layout fits the width", async ({ page }) => {
+    test("the two selectors fit the width", async ({ page }) => {
       await page.goto("/");
-      const format = (await page.getByLabel("Formato de salida").boundingBox())!;
-      const size = (await page.getByLabel("Tamaño máximo").boundingBox())!;
-      if (vp.width < 360) {
-        expect(size.y, "stacked on very narrow screens").toBeGreaterThan(format.y + format.height);
+      const from = (await page.getByTestId("convert-from").boundingBox())!;
+      const to = (await page.getByTestId("convert-to").boundingBox())!;
+      if (vp.width < 640) {
+        expect(to.y, "stacked on phones, so the format is never cut off").toBeGreaterThan(from.y + from.height);
       } else {
-        expect(Math.abs(format.y - size.y), "format and size on the same row").toBeLessThan(4);
+        expect(Math.abs(from.y - to.y), "side by side").toBeLessThan(4);
       }
     });
 
@@ -68,7 +68,7 @@ for (const vp of VIEWPORTS) {
         await page.goto("/");
         await addFiles(page, 8);
         await page.getByTestId("file-item").last().scrollIntoViewIfNeeded();
-        await expect(page.getByRole("button", { name: /^Convertir 8 imágenes/ })).toBeInViewport();
+        await expect(page.getByRole("button", { name: /^Convertir 8 archivos/ })).toBeInViewport();
       });
     }
   });
@@ -85,8 +85,8 @@ test.describe("Copy by pointer type", () => {
     test.use({ viewport: devices["iPad Mini"].viewport, userAgent: devices["iPad Mini"].userAgent, hasTouch: true, isMobile: true });
     test("shows the touch copy", async ({ page }) => {
       await page.goto("/");
-      await expect(page.getByText("Elige tus imágenes")).toBeVisible();
-      await expect(page.getByText("Suelta tus imágenes aquí")).toBeHidden();
+      await expect(page.getByText("Elige tus archivos")).toBeVisible();
+      await expect(page.getByText("Suelta tus archivos aquí")).toBeHidden();
       await expect(page.getByText(/Ctrl\/⌘ \+ V/)).toBeHidden();
     });
   });
@@ -95,7 +95,7 @@ test.describe("Copy by pointer type", () => {
     test.use({ viewport: { width: 1440, height: 900 }, hasTouch: false });
     test("shows the drag and paste copy", async ({ page }) => {
       await page.goto("/");
-      await expect(page.getByText("Suelta tus imágenes aquí")).toBeVisible();
+      await expect(page.getByText("Suelta tus archivos aquí")).toBeVisible();
       await expect(page.getByText(/Ctrl\/⌘ \+ V/)).toBeVisible();
     });
   });

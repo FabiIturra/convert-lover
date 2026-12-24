@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { baseName, uniqueOutputName, formatBytes, fitWithin } from "./files";
+import { baseName, convertedName, uniqueOutputName, formatBytes, fitWithin } from "./files";
 
 describe("baseName", () => {
   it.each([
@@ -17,6 +17,17 @@ describe("baseName", () => {
 
   it("caps very long names", () => {
     expect(baseName("a".repeat(300) + ".png")).toHaveLength(120);
+  });
+});
+
+describe("convertedName", () => {
+  it("changes the extension", () => {
+    expect(convertedName("vacaciones.MOV", "mp4", new Set())).toBe("vacaciones.mp4");
+  });
+  it("does not look like the original when the format is the same, and stays unique", () => {
+    const taken = new Set<string>();
+    expect(convertedName("clip.MP4", "mp4", taken)).toBe("clip (convertido).mp4");
+    expect(convertedName("clip.mp4", "mp4", taken)).toBe("clip (convertido) (2).mp4");
   });
 });
 
