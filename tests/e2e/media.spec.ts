@@ -17,7 +17,12 @@ const patchColors = (page: Page, bytes: Buffer): Promise<number[][]> =>
     const video = document.createElement("video");
     video.muted = true;
     video.src = URL.createObjectURL(new Blob([new Uint8Array(data)], { type: "video/webm" }));
-    await new Promise((ok, fail) => { video.onloadeddata = ok; video.onerror = () => fail(new Error("the video does not load")); });
+    // "loadeddata" can fire before there is a frame to draw: wait until one is really on screen
+    await new Promise<void>((ok, fail) => {
+      video.requestVideoFrameCallback(() => ok());
+      video.onerror = () => fail(new Error("the video does not load"));
+      void video.play();
+    });
     const ctx = Object.assign(document.createElement("canvas"), { width: 240, height: 120 }).getContext("2d")!;
     ctx.drawImage(video, 0, 0, 240, 120);
     return [40, 120, 200].map((x) => Array.from(ctx.getImageData(x, 60, 1, 1).data).slice(0, 3));

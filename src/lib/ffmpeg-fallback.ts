@@ -81,6 +81,12 @@ export async function convertWithFFmpeg(
     const data = await ff.readFile(outName);
     if (typeof data === "string" || data.byteLength === 0) throw new Error("ffmpeg no generó el archivo de salida.");
     return new Blob([data as Uint8Array<ArrayBuffer>], { type: MEDIA_OUTPUTS[out].mime });
+  } catch (e) {
+    if (e instanceof Error) throw e;
+    // The WASM core itself crashed (it rejects with plain text). That instance is unusable: start fresh next time
+    console.error("ffmpeg.wasm:", e, "\n", logTail.join("\n"));
+    stopFFmpeg();
+    throw new Error("El motor de compatibilidad no pudo con este archivo. Prueba con otro formato de salida.");
   } finally {
     onProgress = null;
     await ff.unmount(dir).catch(() => undefined);
