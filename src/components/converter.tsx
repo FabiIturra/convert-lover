@@ -6,12 +6,14 @@ import { formatBytes } from "@/lib/files";
 import { inspectAny } from "@/lib/inspect-file";
 import {
   FAMILY_LABEL, SOURCE_GROUPS, commonTarget, defaultTarget, engineOf, matchTarget, mergeTargetGroups, sourceFromId, sourceId,
-  sourceLabel, targetNote, targetShort, type Engine, type Source, type Target,
+  sourceLabel, targetLabel, targetNote, targetShort, type Engine, type Source, type Target,
 } from "@/lib/targets";
+import { BigSelect } from "./big-select";
 import { FileRow, type Item } from "./file-row";
 import { SettingsPanel } from "./settings-panel";
 import { TargetOptions } from "./target-select";
 
+const ANY_FILE = "Cualquier archivo";
 const ALL_SOURCES = SOURCE_GROUPS.flatMap((g) => g.sources);
 /** The ZIP is built in memory: with big videos it is better to download one by one. */
 const MAX_ZIP_BYTES = 1024 ** 3;
@@ -20,10 +22,6 @@ const MAX_ZIP_BYTES = 1024 ** 3;
 const AFFECTS: Record<keyof Settings, Engine[]> = {
   imageQuality: ["image"], maxSide: ["image"], dpi: ["document"], pageSize: ["to-pdf", "join-pdf"], mediaQuality: ["media"], resolution: ["media"],
 };
-
-const bigSelect =
-  "select-big min-h-14 w-full min-w-0 cursor-pointer truncate rounded-2xl border border-line bg-paper pr-12 pl-4 font-display text-2xl hover:border-ink/60 sm:min-h-16 sm:text-3xl";
-const caption = "font-mono text-[10px] uppercase tracking-widest text-muted sm:text-xs";
 
 interface Joined { name: string; url: string; size: number }
 
@@ -244,6 +242,8 @@ export function Converter() {
   // An equivalent may be the one on the list ("PNG" for photos and for PDF pages)
   const toValue = current ? offered.find((t) => commonTarget([t, current])) ?? "" : "";
 
+  const noTarget = scope.length > 1 && !current ? "Varios formatos" : "Formato sugerido";
+
   const targets = known.length > 0 ? [...new Set(known.map((it) => it.target!))] : wanted ? [wanted] : [];
   const hasImagesToPdf = known.length > 0
     ? known.some((it) => it.info!.source.family === "image" && (it.target === "to-pdf" || it.target === "join-pdf"))
@@ -262,25 +262,35 @@ export function Converter() {
       <div className="rounded-[1.75rem] border border-ink bg-white/50 p-3 sm:rounded-[2rem] sm:p-5">
         {/* De → A */}
         <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-4">
-          <div className="flex min-w-0 flex-col gap-2">
-            <label htmlFor={ids.from} className={caption}>Convertir de</label>
-            <select id={ids.from} value={from ? sourceId(from) : ""} disabled={running} onChange={(e) => changeFrom(e.target.value)} className={bigSelect} data-testid="convert-from">
-              <option value="">Cualquier archivo</option>
-              {SOURCE_GROUPS.map((g) => (
-                <optgroup key={g.family} label={FAMILY_LABEL[g.family]}>
-                  {g.sources.map((s) => <option key={sourceId(s)} value={sourceId(s)}>{sourceLabel(s)}</option>)}
-                </optgroup>
-              ))}
-            </select>
-          </div>
-          <span aria-hidden className="hidden place-items-center self-end rounded-full bg-lover text-white sm:mb-2 sm:grid sm:size-12 sm:text-xl">→</span>
-          <div className="flex min-w-0 flex-col gap-2">
-            <label htmlFor={ids.to} className={caption}>A</label>
-            <select id={ids.to} value={toValue} disabled={running} onChange={(e) => changeTo((e.target.value || null) as Target | null)} className={bigSelect} data-testid="convert-to">
-              {(!from || toValue === "") && <option value="">{scope.length > 1 && !current ? "Varios formatos" : "Formato sugerido"}</option>}
-              <TargetOptions groups={groups} />
-            </select>
-          </div>
+          <BigSelect
+            id={ids.from}
+            label="Convertir de"
+            text={from ? sourceLabel(from) : ANY_FILE}
+            value={from ? sourceId(from) : ""}
+            disabled={running}
+            onChange={changeFrom}
+            testId="convert-from"
+          >
+            <option value="">{ANY_FILE}</option>
+            {SOURCE_GROUPS.map((g) => (
+              <optgroup key={g.family} label={FAMILY_LABEL[g.family]}>
+                {g.sources.map((s) => <option key={sourceId(s)} value={sourceId(s)}>{sourceLabel(s)}</option>)}
+              </optgroup>
+            ))}
+          </BigSelect>
+          <span aria-hidden className="hidden place-items-center self-end rounded-full bg-lover text-white sm:mb-2 sm:grid sm:size-10 sm:text-lg">→</span>
+          <BigSelect
+            id={ids.to}
+            label="A"
+            text={toValue ? targetLabel(toValue) : noTarget}
+            value={toValue}
+            disabled={running}
+            onChange={(v) => changeTo((v || null) as Target | null)}
+            testId="convert-to"
+          >
+            {(!from || toValue === "") && <option value="">{noTarget}</option>}
+            <TargetOptions groups={groups} />
+          </BigSelect>
         </div>
 
         {/* Dropzone: on a phone you cannot drag, so the whole zone opens the file picker */}

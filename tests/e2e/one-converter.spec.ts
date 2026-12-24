@@ -17,6 +17,17 @@ test.describe("One converter for every file", () => {
     expect(await optionValues(to)).not.toContain("mp4");
   });
 
+  // macOS draws the native menu with the font size of the <select>: a big one opens a giant list
+  test("the menus open at a normal size, and the chosen option is shown", async ({ page }) => {
+    await page.goto("/");
+    for (const id of ["convert-from", "convert-to"]) {
+      expect(await page.getByTestId(id).evaluate((el) => getComputedStyle(el).fontSize)).toBe("16px");
+    }
+    await page.getByTestId("convert-from").selectOption("image:heic");
+    await expect(page.locator("span.font-display", { hasText: "HEIC (iPhone)" })).toBeVisible();
+    await expect(page.locator("span.font-display", { hasText: /^JPG$/ })).toBeVisible();
+  });
+
   test("a mixed list: each file offers its own valid formats, and all convert together", async ({ page }) => {
     await page.goto("/");
     await page.getByTestId("file-input").setInputFiles([jpg(), fixture("docs/tres-paginas.pdf"), fixture("docs/notas.md"), fixture("media/tono.wav")]);
