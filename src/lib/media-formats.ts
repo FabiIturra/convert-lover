@@ -3,6 +3,8 @@
  * Pure logic (no browser APIs) so it can be unit-tested.
  */
 
+import type { HdrTransfer } from "./hdr";
+
 /** Container detected from the magic bytes. */
 export type MediaContainer =
   | "mp4" | "mov" | "m4a" | "3gp" | "webm" | "mkv" | "avi" | "ts" | "asf" | "flv"
@@ -78,12 +80,6 @@ export function targetHeight(resolution: Resolution, sourceHeight: number | null
   return resolution;
 }
 
-/** Output name: "vacaciones.mov" → "vacaciones.mp4" (if it is the same extension, it says so). */
-export function mediaOutputName(base: string, output: MediaOutput, sourceExt: string): string {
-  const ext = MEDIA_OUTPUTS[output].ext;
-  return sourceExt.toLowerCase() === ext ? `${base} (convertido).${ext}` : `${base}.${ext}`;
-}
-
 // ---------- ffmpeg.wasm (compatibility engine) ----------
 
 const CRF_X264: Record<MediaQuality, number> = { alta: 20, media: 24, baja: 30 };
@@ -92,17 +88,30 @@ const AUDIO_KBPS: Record<MediaQuality, number> = { alta: 192, media: 128, baja: 
 const MP3_VBR: Record<MediaQuality, number> = { alta: 2, media: 4, baja: 6 }; // LAME -q:a (0 = best)
 
 /**
+ * HDR → SDR: to linear light with reference white at 203 nits, to the BT.709 gamut, and tone mapping.
+ * "mobius" leaves normal tones as they are and only compresses the highlights.
+ */
+const toneMapFilter = (hdr: HdrTransfer) =>
+  `zscale=tin=${hdr === "hlg" ? "arib-std-b67" : "smpte2084"}:pin=bt2020:min=bt2020nc:rin=tv:t=linear:npl=203,format=gbrpf32le,` +
+  "zscale=p=bt709,tonemap=tonemap=mobius:desat=0,zscale=t=bt709:m=bt709:r=tv,format=yuv420p";
+
+/**
  * ffmpeg arguments for each output. Fast presets: in WASM without SIMD-heavy
  * paths every frame counts. Scaling never enlarges (min(height, ih)) and keeps even sizes (-2).
  */
-export function ffmpegArgs(input: string, output: string, out: MediaOutput, opts: MediaOptions): string[] {
+export function ffmpegArgs(input: string, output: string, out: MediaOutput, opts: MediaOptions, hdr: HdrTransfer | null = null): string[] {
   const args = ["-hide_banner", "-nostdin", "-i", input, "-map_metadata", "-1"];
   const spec = MEDIA_OUTPUTS[out];
   const kbps = `${AUDIO_KBPS[opts.quality]}k`;
 
   if (spec.kind === "video") {
     args.push("-map", "0:v:0", "-map", "0:a:0?");
-    if (opts.resolution !== "original") args.push("-vf", `scale=-2:'min(${opts.resolution},ih)'`);
+    // Scale first: tone mapping is the expensive step
+    const filters: string[] = [];
+    if (opts.resolution !== "original") filters.push(`scale=-2:'min(${opts.resolution},ih)'`);
+    if (hdr) filters.push(toneMapFilter(hdr));
+    if (filters.length > 0) args.push("-vf", filters.join(","));
+    if (hdr) args.push("-color_primaries", "bt709", "-color_trc", "bt709", "-colorspace", "bt709");
     if (out === "webm") {
       args.push(
         "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", String(CRF_VP9[opts.quality]),

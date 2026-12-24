@@ -1,3 +1,4 @@
+import type { HdrTransfer } from "./hdr";
 import type { MediaOptions, MediaOutput } from "./media-formats";
 
 /** What Mediabunny could read from the file. readable=false → only ffmpeg.wasm can try. */
@@ -11,6 +12,8 @@ export interface ProbeResult {
   duration: number | null;
   width: number | null;
   height: number | null;
+  /** HDR transfer function of the video track (iPhones record HLG); null = normal SDR. */
+  hdr: HdrTransfer | null;
 }
 
 export type MediaRequest =
@@ -21,7 +24,7 @@ export type MediaRequest =
 export type MediaResponse =
   | { id: string; type: "probe"; result: ProbeResult }
   | { id: string; type: "progress"; value: number }
-  | { id: string; type: "done"; buffer: ArrayBuffer; mime: string }
+  | { id: string; type: "done"; buffer: ArrayBuffer; mime: string; toneMapped: boolean }
   /** Mediabunny cannot do it in this browser: the client hands it to ffmpeg.wasm. */
   | { id: string; type: "fallback"; reason: string }
   | { id: string; type: "canceled" }

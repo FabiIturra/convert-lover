@@ -10,8 +10,9 @@ import {
   OggOutputFormat, WavOutputFormat, WebMOutputFormat,
   QUALITY_HIGH, QUALITY_LOW, QUALITY_MEDIUM,
   canEncodeAudio, getFirstEncodableAudioCodec, getFirstEncodableVideoCodec,
-  type AudioCodec, type VideoCodec,
+  type AudioCodec, type InputVideoTrack, type VideoCodec,
 } from "mediabunny";
+import { toneMapper, type HdrTransfer } from "../lib/hdr";
 import { targetHeight, type MediaOutput, type MediaQuality } from "../lib/media-formats";
 import type { MediaRequest, MediaResponse, ProbeResult } from "../lib/media-protocol";
 
@@ -63,6 +64,15 @@ async function ensureEncoder(codec: AudioCodec) {
   else (await import("@mediabunny/flac-encoder")).registerFlacEncoder();
 }
 
+/** HLG or PQ when the track is HDR; null for normal video. */
+async function hdrOf(track: InputVideoTrack | null): Promise<HdrTransfer | null> {
+  if (!track) return null;
+  const { transfer } = await track.getColorSpace().catch(() => ({ transfer: undefined }));
+  // The DOM types do not list the HDR transfers in every version
+  const t = transfer as string | null | undefined;
+  return t === "hlg" || t === "pq" ? t : null;
+}
+
 const openInput = (file: File) => new Input({ source: new BlobSource(file), formats: ALL_FORMATS });
 
 async function probe(file: File): Promise<ProbeResult> {
@@ -80,9 +90,10 @@ async function probe(file: File): Promise<ProbeResult> {
       duration: await input.computeDuration().catch(() => null),
       width: video ? await video.getDisplayWidth() : null,
       height: video ? await video.getDisplayHeight() : null,
+      hdr: await hdrOf(video),
     };
   } catch {
-    return { readable: false, hasVideo: false, hasAudio: false, canDecodeVideo: false, canDecodeAudio: false, duration: null, width: null, height: null };
+    return { readable: false, hasVideo: false, hasAudio: false, canDecodeVideo: false, canDecodeAudio: false, duration: null, width: null, height: null, hdr: null };
   } finally {
     input.dispose();
   }
@@ -104,6 +115,10 @@ async function convert(req: Extract<MediaRequest, { op: "convert" }>) {
   try {
     const video = isAudioOut ? null : await input.getPrimaryVideoTrack().catch(() => null);
     const height = video ? targetHeight(options.resolution, sourceHeight) : null;
+
+    // HDR → SDR whenever the frames are re-encoded. Only MKV can copy the track untouched, HDR included.
+    const hdr = await hdrOf(video);
+    const tone = hdr && (VIDEO_CODECS[out] || forceTranscode || height) ? hdr : null;
 
     // Audio codec: register the WASM encoder if needed, then the first one this browser can encode
     let audioCodec: AudioCodec | undefined;
@@ -134,7 +149,12 @@ async function convert(req: Extract<MediaRequest, { op: "convert" }>) {
       output,
       video: isAudioOut
         ? { discard: true }
-        : { codec: videoCodec, bitrate: quality, forceTranscode, ...(height ? { height } : {}) },
+        : {
+            codec: videoCodec, bitrate: quality, forceTranscode,
+            ...(height ? { height } : {}),
+            // The canvas bakes in the rotation, so it must not also travel as metadata (it would turn twice)
+            ...(tone ? { process: toneMapper(tone), allowTransformationMetadata: false } : {}),
+          },
       audio: { codec: audioCodec, bitrate: quality, forceTranscode },
       // No metadata from the original (title, author, GPS from phones/cameras): same policy as EXIF on images
       tags: {},
@@ -157,7 +177,7 @@ async function convert(req: Extract<MediaRequest, { op: "convert" }>) {
 
     const buffer = (output.target as BufferTarget).buffer;
     if (!buffer) throw new Error("La conversión no produjo datos.");
-    post({ id, type: "done", buffer, mime: output.format.mimeType }, [buffer]);
+    post({ id, type: "done", buffer, mime: output.format.mimeType, toneMapped: tone !== null }, [buffer]);
   } catch (e) {
     // The input could not even be opened/read: maybe ffmpeg.wasm can
     post({ id, type: "fallback", reason: e instanceof Error ? e.message : "no se pudo leer el archivo" });

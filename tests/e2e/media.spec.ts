@@ -1,12 +1,27 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { test, expect, type Page } from "@playwright/test";
 import { detectContainer } from "../../src/lib/media-detect";
+import { convertOne as convert, fixture as file, resultBytes } from "./helpers";
 
-// Real files generated with ffmpeg (tests/fixtures/media). Playwright compiles specs as CommonJS:
-// no import.meta, and it always runs from the repo root.
-const dir = join(process.cwd(), "tests", "fixtures", "media");
-const fixture = (name: string) => ({ name, mimeType: "application/octet-stream", buffer: readFileSync(join(dir, name)) });
+// Real files generated with ffmpeg (tests/fixtures/media)
+const fixture = (name: string) => file(`media/${name}`);
+
+/**
+ * The browser engine is used when it can; if the browser lacks a codec (e.g. WebKit on Linux in CI), the
+ * compatibility engine kicks in, which is slower: hence the generous timeout. Either way the output must be valid.
+ */
+const convertOne = (page: Page, name: string, output: string) => convert(page, `media/${name}`, output, 150_000);
+
+/** Plays the video on a canvas and reads the center of its three color patches. */
+const patchColors = (page: Page, bytes: Buffer): Promise<number[][]> =>
+  page.evaluate(async (data) => {
+    const video = document.createElement("video");
+    video.muted = true;
+    video.src = URL.createObjectURL(new Blob([new Uint8Array(data)], { type: "video/webm" }));
+    await new Promise((ok, fail) => { video.onloadeddata = ok; video.onerror = () => fail(new Error("the video does not load")); });
+    const ctx = Object.assign(document.createElement("canvas"), { width: 240, height: 120 }).getContext("2d")!;
+    ctx.drawImage(video, 0, 0, 240, 120);
+    return [40, 120, 200].map((x) => Array.from(ctx.getImageData(x, 60, 1, 1).data).slice(0, 3));
+  }, Array.from(bytes));
 
 /** ISO BMFF with a video track: a "hdlr" box whose handler type is "vide". */
 function hasVideoTrack(b: Uint8Array): boolean {
@@ -15,44 +30,8 @@ function hasVideoTrack(b: Uint8Array): boolean {
   return false;
 }
 
-/** Reads the generated file straight from its blob: URL (it does not depend on the download event). */
-async function resultBytes(page: Page, scope: Locator): Promise<Uint8Array> {
-  const href = await scope.getByRole("link", { name: "Descargar" }).getAttribute("href");
-  expect(href).toMatch(/^blob:/);
-  const arr = await page.evaluate(async (u) => Array.from(new Uint8Array(await (await fetch(u)).arrayBuffer())), href!);
-  return new Uint8Array(arr);
-}
-
-/**
- * Converts one file and returns the result item. The browser engine is used when it can; if the
- * browser lacks a codec (e.g. WebKit on Linux in CI), the compatibility engine kicks in, which is
- * slower: hence the generous timeouts. Either way the output must be valid.
- */
-async function convertOne(page: Page, file: string, output: string) {
-  const consoleErrors: string[] = [];
-  page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
-  page.on("pageerror", (e) => consoleErrors.push(String(e)));
-  await page.goto("/#medios");
-  await page.getByTestId("media-input").setInputFiles(fixture(file));
-  const item = page.getByTestId("media-item");
-  await expect(item).toHaveAttribute("data-status", "ready", { timeout: 20_000 });
-  await item.getByTestId("media-output").selectOption(output);
-  await page.getByRole("button", { name: /^Convertir 1 archivo/ }).click();
-  await expect(item).toHaveAttribute("data-status", /^(done|error)$/, { timeout: 150_000 });
-  if ((await item.getAttribute("data-status")) === "error") {
-    throw new Error(`Conversion failed: ${await item.innerText()}\nConsole: ${consoleErrors.join(" | ") || "(none)"}`);
-  }
-  return item;
-}
-
 test.describe("Video y audio", () => {
   test.describe.configure({ timeout: 180_000 });
-
-  test("the #medios tab opens the media converter", async ({ page }) => {
-    await page.goto("/#medios");
-    await expect(page.getByRole("tab", { name: "Video y audio" })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByTestId("media-input")).toBeAttached();
-  });
 
   // [input, output, expected container of the result]
   for (const [input, output, container] of [
@@ -88,27 +67,49 @@ test.describe("Video y audio", () => {
     expect(detectContainer(await resultBytes(page, item))).toBe("mp4");
   });
 
-  test("a video offers video and audio outputs; an audio file only audio", async ({ page }) => {
-    await page.goto("/#medios");
-    await page.getByTestId("media-input").setInputFiles([fixture("clip.mp4"), fixture("tono.mp3")]);
-    const items = page.getByTestId("media-item");
-    await expect(items.nth(0)).toHaveAttribute("data-status", "ready", { timeout: 20_000 });
-    await expect(items.nth(1)).toHaveAttribute("data-status", "ready", { timeout: 20_000 });
-    const videoOpts = await items.nth(0).getByTestId("media-output").locator("option").evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value));
-    const audioOpts = await items.nth(1).getByTestId("media-output").locator("option").evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value));
-    expect(videoOpts).toEqual(["mp4", "webm", "mov", "mkv", "mp3", "m4a", "wav", "ogg", "flac"]);
-    expect(audioOpts).toEqual(["mp3", "m4a", "wav", "ogg", "flac"]);
-    // The resolution option only makes sense when something keeps the video
-    await expect(page.getByLabel(/Resolución/)).toBeVisible();
-    await items.nth(0).getByTestId("media-output").selectOption("mp3");
-    await expect(page.getByLabel(/Resolución/)).toHaveCount(0);
+  // iPhones record HDR (HLG). Copying those pixels as if they were normal video washes the colors out:
+  // the red patch, meant to be (200,60,40), would read (159,79,48).
+  test("HDR video comes out with normal colors", async ({ page, browserName }) => {
+    const item = await convertOne(page, "hdr-hlg.webm", "webm");
+    await expect(item).toContainText("HDR ajustado a color normal");
+    const bytes = await resultBytes(page, item);
+    expect(detectContainer(bytes)).toBe("webm");
+    test.skip(browserName !== "chromium", "reading pixels back from the video is only reliable in Chromium");
+    const [red, gray, blue] = await patchColors(page, bytes);
+    expect(red![0]! - red![1]!, `red ${red}`).toBeGreaterThan(110);
+    expect(gray![1]!, `gray ${gray}`).toBeGreaterThan(95);
+    expect(gray![1]!, `gray ${gray}`).toBeLessThan(150);
+    expect(blue![2]! - blue![0]!, `blue ${blue}`).toBeGreaterThan(110);
+  });
+
+  test("iPhone MOV (HEVC, HDR, rotated) → MP4 keeps the video upright", async ({ page }) => {
+    const item = await convertOne(page, "hdr-iphone.mov", "mp4");
+    await expect(item).toContainText("HDR ajustado a color normal");
+    expect(detectContainer(await resultBytes(page, item))).toBe("mp4");
+    // The original is stored 240×120 with a 90° turn: re-adding the result must read it as 120×240
+    const buffer = await resultBytes(page, item);
+    await page.getByRole("button", { name: /^Vaciar/ }).click();
+    await page.getByTestId("file-input").setInputFiles({ name: "resultado.mp4", mimeType: "video/mp4", buffer });
+    await expect(page.getByTestId("file-item")).toContainText("120×240", { timeout: 20_000 });
+    await expect(page.getByTestId("file-item")).not.toContainText("HDR");
+  });
+
+  test("the resolution setting only appears when something keeps the video", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles(fixture("clip.mp4"));
+    const item = page.getByTestId("file-item");
+    await expect(item).toHaveAttribute("data-status", "ready", { timeout: 20_000 });
+    await item.getByTestId("file-output").selectOption("webm");
+    await expect(page.getByLabel("Resolución")).toBeVisible();
+    await item.getByTestId("file-output").selectOption("mp3");
+    await expect(page.getByLabel("Resolución")).toHaveCount(0);
   });
 
   test("rejects a text file disguised as .mp4", async ({ page }) => {
-    await page.goto("/#medios");
-    await page.getByTestId("media-input").setInputFiles(fixture("falso.mp4"));
-    const item = page.getByTestId("media-item");
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles(fixture("falso.mp4"));
+    const item = page.getByTestId("file-item");
     await expect(item).toHaveAttribute("data-status", "error");
-    await expect(item).toContainText("No es un archivo de video o audio");
+    await expect(item).toContainText("No reconocemos este archivo");
   });
 });

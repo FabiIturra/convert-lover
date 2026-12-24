@@ -55,7 +55,9 @@ export async function inspectDocument(file: File): Promise<DocInfo> {
     throw new Error(`Pesa ${formatBytes(file.size)}; el máximo para documentos es ${formatBytes(DOC_LIMITS.maxFileBytes)}.`);
   }
   const head = new Uint8Array(await file.slice(0, HEADER_BYTES).arrayBuffer());
-  const format = detectFormat(head);
+  const isTextName = ["csv", "md", "markdown", "txt"].includes(ext(file.name));
+  // Text has no signature, but its first letters can look like one ("BM…" in a CSV of BMWs)
+  const format = isTextName && looksLikeText(head) ? "unknown" : detectFormat(head);
 
   if (format === "pdf") return { kind: "pdf" };
   if (IMAGE_FORMATS.has(format)) return { kind: "image" };

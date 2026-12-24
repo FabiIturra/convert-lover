@@ -13,8 +13,8 @@ test.describe("Image conversion", () => {
       buffer: png("png_8x6_alpha"),
     });
 
-    await page.getByLabel("Formato de salida").selectOption("jpeg");
-    await page.getByRole("button", { name: /Convertir 1 imagen a JPG/ }).click();
+    await page.getByTestId("convert-to").selectOption("jpeg");
+    await page.getByRole("button", { name: /Convertir 1 archivo a JPG/ }).click();
 
     const item = page.getByTestId("file-item");
     await expect(item).toHaveAttribute("data-status", "done");
@@ -37,7 +37,7 @@ test.describe("Image conversion", () => {
       mimeType: "image/jpeg",
       buffer: png("jpeg_prog_300x200"),
     });
-    await page.getByLabel("Formato de salida").selectOption("png");
+    await page.getByTestId("convert-to").selectOption("png");
     await page.getByLabel("Tamaño máximo").selectOption({ label: "Miniatura · 512 px" });
     await page.getByRole("button", { name: /Convertir/ }).click();
     // 300×200 is under 512: never upscaled
@@ -62,8 +62,8 @@ test.describe("Image conversion", () => {
         mimeType: "image/jpeg",
         buffer: png("jpeg_64x48"),
       });
-      await page.getByLabel("Formato de salida").selectOption(format);
-      await page.getByRole("button", { name: new RegExp(`Convertir 1 imagen a ${label}`) }).click();
+      await page.getByTestId("convert-to").selectOption(format);
+      await page.getByRole("button", { name: new RegExp(`Convertir 1 archivo a ${label}`) }).click();
       const item = page.getByTestId("file-item");
       await expect(item).toHaveAttribute("data-status", "done", { timeout: 30_000 });
 
@@ -83,14 +83,6 @@ test.describe("Image conversion", () => {
     });
   }
 
-  test("HEIC appears as unavailable and points to AVIF", async ({ page }) => {
-    await page.goto("/");
-    const heic = page.getByRole("option", { name: "HEIC → usa AVIF" });
-    await expect(heic).toBeDisabled();
-    await page.getByLabel("Formato de salida").selectOption("avif");
-    await expect(page.getByText(/¿Buscabas HEIC\? AVIF/)).toBeVisible();
-  });
-
   test("rejects a renamed executable even though it is called .png", async ({ page }) => {
     await page.goto("/");
     await page.getByTestId("file-input").setInputFiles({
@@ -98,9 +90,9 @@ test.describe("Image conversion", () => {
       mimeType: "image/png",
       buffer: Buffer.from([0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00]),
     });
-    await page.getByRole("button", { name: /Convertir/ }).click();
     const item = page.getByTestId("file-item");
     await expect(item).toHaveAttribute("data-status", "error");
-    await expect(item).toContainText("No es una imagen compatible");
+    await expect(item).toContainText("No reconocemos este archivo");
+    await expect(item.getByTestId("file-output")).toHaveCount(0); // nothing to convert it into
   });
 });

@@ -1,4 +1,5 @@
 import { formatBytes } from "./files";
+import type { HdrTransfer } from "./hdr";
 import { MEDIA_LIMITS, MEDIA_OUTPUTS, type MediaOptions, type MediaOutput } from "./media-formats";
 import type { MediaInfo } from "./media-detect";
 import type { MediaRequest, MediaResponse, ProbeResult } from "./media-protocol";
@@ -70,9 +71,9 @@ export class MediaClient {
     info: MediaInfo,
     output: MediaOutput,
     options: MediaOptions,
-    sourceHeight: number | null,
+    source: { height: number | null; hdr: HdrTransfer | null },
     cb: ConvertCallbacks = {},
-  ): Promise<{ blob: Blob; engine: Engine }> {
+  ): Promise<{ blob: Blob; engine: Engine; toneMapped: boolean }> {
     this.canceled = false;
     const sameContainer = info.container === output; // MP4 → MP4: the user wants to re-encode/compress
 
@@ -80,20 +81,20 @@ export class MediaClient {
       const id = crypto.randomUUID();
       this.currentId = id;
       try {
-        const r = await this.send({ id, op: "convert", file, output, options, sourceHeight, sameContainer }, cb.onProgress);
-        if (r.type === "done") return { blob: new Blob([r.buffer], { type: r.mime || MEDIA_OUTPUTS[output].mime }), engine: "navegador" };
+        const r = await this.send({ id, op: "convert", file, output, options, sourceHeight: source.height, sameContainer }, cb.onProgress);
+        if (r.type === "done") return { blob: new Blob([r.buffer], { type: r.mime || MEDIA_OUTPUTS[output].mime }), engine: "navegador", toneMapped: r.toneMapped };
         if (r.type === "canceled") throw new CanceledError();
         if (r.type === "error") throw new Error(r.error);
-        if (r.type === "fallback") return await this.viaFFmpeg(file, output, options, cb, r.reason);
+        if (r.type === "fallback") return await this.viaFFmpeg(file, output, options, source.hdr, cb, r.reason);
         throw new Error("Respuesta inesperada del conversor.");
       } finally {
         this.currentId = null;
       }
     }
-    return this.viaFFmpeg(file, output, options, cb, "formato que el navegador no lee");
+    return this.viaFFmpeg(file, output, options, source.hdr, cb, "formato que el navegador no lee");
   }
 
-  private async viaFFmpeg(file: File, output: MediaOutput, options: MediaOptions, cb: ConvertCallbacks, reason: string) {
+  private async viaFFmpeg(file: File, output: MediaOutput, options: MediaOptions, hdr: HdrTransfer | null, cb: ConvertCallbacks, reason: string) {
     if (this.canceled) throw new CanceledError();
     if (file.size > MEDIA_LIMITS.maxFallbackBytes) {
       throw new Error(
@@ -104,8 +105,8 @@ export class MediaClient {
     cb.onFallback?.(reason, !ffmpegReady());
     this.usingFFmpeg = true;
     try {
-      const blob = await convertWithFFmpeg(file, output, options, cb.onProgress);
-      return { blob, engine: "compatibilidad" as const };
+      const blob = await convertWithFFmpeg(file, output, options, hdr, cb.onProgress);
+      return { blob, engine: "compatibilidad" as const, toneMapped: hdr !== null && MEDIA_OUTPUTS[output].kind === "video" };
     } catch (e) {
       if (this.canceled) throw new CanceledError();
       throw e;

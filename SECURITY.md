@@ -9,7 +9,8 @@ Todas las conversiones se hacen **en el navegador del usuario** (WebAssembly + W
 ## Controles implementados
 | Control | Dónde |
 |---|---|
-| CSP estricta (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`) | `next.config.ts` |
+| CSP estricta (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`) | `src/lib/csp.ts` |
+| Scripts: solo de nuestro dominio o con el **nonce** de esa visita; sin `'unsafe-inline'` ni `'unsafe-eval'` | `src/proxy.ts` (páginas), `next.config.ts` (archivos estáticos y workers) |
 | Aislamiento cross-origin (COOP/COEP/CORP) | `next.config.ts` |
 | Validación del formato real por magic bytes, sin confiar en la extensión | `src/lib/detect-format.ts` |
 | Límites por archivo (200 MB, 50 MP), revisados leyendo el header **antes** de decodificar | `src/lib/image-converter.ts` → `inspectFile` |
@@ -42,8 +43,9 @@ Todas las conversiones se hacen **en el navegador del usuario** (WebAssembly + W
 | Los metadatos del original (título, autor, GPS de cámaras y teléfonos) no se copian, en ninguno de los dos motores (`tags: {}` / `-map_metadata -1`) | `src/workers/media.worker.ts`, `src/lib/media-formats.ts` |
 | Cancelar detiene de verdad el trabajo: cancela la conversión de Mediabunny o termina el worker de ffmpeg | `src/lib/media-client.ts` |
 
-## Pendiente por fase
-- Fase 4: CSP con nonces (quitar `'unsafe-inline'`) y SRI en los binarios WASM.
+## Decisiones
+- **Sin SRI en los binarios WASM:** se sirven desde el mismo dominio y en el mismo despliegue que el código que los carga; quien pudiera alterar uno podría alterar también su hash. Lo que viene de fuera de npm (SheetJS) sí se verifica con SHA-512 en el build.
+- `style-src` mantiene `'unsafe-inline'`: las barras de progreso usan estilos en línea, y no permite ejecutar código.
 
 ## Reportar una vulnerabilidad
 Abre un *Security Advisory* privado en el repositorio de GitHub. No uses un issue público.

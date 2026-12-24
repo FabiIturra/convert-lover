@@ -23,7 +23,11 @@ npm run build && npm run test:e2e   # E2E (Playwright: Chromium, Firefox, WebKit
 | 1c | Diseño responsive + salida GIF, BMP, SVG vectorizado y SVG con imagen | ✅ |
 | 2 | Documentos: PDF→imágenes/texto, unir PDFs, imágenes→PDF, Word→HTML/TXT, Excel/ODS/XLS↔CSV/JSON/XLSX, Markdown→HTML | ✅ |
 | 3 | Video y audio: MP4/WebM/MOV/MKV, MP3/M4A/WAV/OGG/FLAC y extraer audio; Mediabunny + WebCodecs, con ffmpeg.wasm de respaldo | ✅ |
-| 4 | Endurecimiento: CSP con nonces, SRI, E2E completas | ⏳ |
+| 3b | Un solo conversor para todo: detecta cada archivo y ofrece solo sus formatos válidos; video HDR (iPhone) con colores correctos | ✅ |
+| 4 | Endurecimiento: CSP con nonces, sin `unsafe-inline` en scripts | ✅ |
+
+## Agregar una conversión
+`src/lib/targets.ts` define qué se puede convertir en qué. La interfaz solo muestra lo que sale de ahí, y `src/lib/conversion-engine.ts` elige el motor.
 
 ## Flujo de trabajo
 `feature/<nombre>` → PR → CI en verde + revisar el preview → merge a `main`.

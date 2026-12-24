@@ -6,6 +6,7 @@
  * The input is mounted with WORKERFS: ffmpeg reads the File in pieces, without copying it into
  * the WASM memory. Only the output lives in that memory.
  */
+import type { HdrTransfer } from "./hdr";
 import { MEDIA_OUTPUTS, ffmpegArgs, type MediaOptions, type MediaOutput } from "./media-formats";
 
 // Minimal types for what we use (the library loads by URL, not as a typed module)
@@ -62,6 +63,7 @@ export async function convertWithFFmpeg(
   file: File,
   out: MediaOutput,
   options: MediaOptions,
+  hdr: HdrTransfer | null,
   progress?: (p: number) => void,
 ): Promise<Blob> {
   const ff = await getFFmpeg();
@@ -74,7 +76,7 @@ export async function convertWithFFmpeg(
   await ff.createDir(dir);
   await ff.mount("WORKERFS", { files: [safe] }, dir);
   try {
-    const code = await ff.exec(ffmpegArgs(`${dir}/${safe.name}`, outName, out, options));
+    const code = await ff.exec(ffmpegArgs(`${dir}/${safe.name}`, outName, out, options, hdr));
     if (code !== 0) throw new Error(lastError());
     const data = await ff.readFile(outName);
     if (typeof data === "string" || data.byteLength === 0) throw new Error("ffmpeg no generó el archivo de salida.");

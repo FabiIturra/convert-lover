@@ -24,6 +24,12 @@ export function uniqueOutputName(original: string, ext: string, taken: Set<strin
   return candidate;
 }
 
+/** Name for a converted file. If the extension does not change, it says so instead of looking like the original. */
+export function convertedName(original: string, ext: string, taken: Set<string>): string {
+  const same = original.toLowerCase().endsWith(`.${ext}`);
+  return uniqueOutputName(same ? `${baseName(original)} (convertido).${ext}` : original, ext, taken);
+}
+
 export function formatBytes(bytes: number): string {
   if (!Number.isFinite(bytes) || bytes < 0) return "—";
   if (bytes < 1024) return `${bytes} B`;

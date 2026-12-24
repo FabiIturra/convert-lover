@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { ffmpegArgs, kindFromContainer, mediaOutputName, outputsFor, targetHeight, MEDIA_OUTPUTS } from "./media-formats";
+import { ffmpegArgs, kindFromContainer, outputsFor, targetHeight, MEDIA_OUTPUTS } from "./media-formats";
 
 describe("outputsFor", () => {
   it("video: the 4 video formats first (MP4 by default), then the audio ones to extract audio", () => {
@@ -29,15 +29,6 @@ describe("targetHeight", () => {
   });
   it("without a known height, applies the target", () => {
     expect(targetHeight(480, null)).toBe(480);
-  });
-});
-
-describe("mediaOutputName", () => {
-  it("changes the extension", () => {
-    expect(mediaOutputName("vacaciones", "mp4", "mov")).toBe("vacaciones.mp4");
-  });
-  it("does not overwrite the original name when the format is the same", () => {
-    expect(mediaOutputName("vacaciones", "mp4", "MP4")).toBe("vacaciones (convertido).mp4");
   });
 });
 
@@ -72,6 +63,16 @@ describe("ffmpegArgs", () => {
 
   it("a video without audio does not fail: the audio map is optional", () => {
     expect(ffmpegArgs("i", "o.mp4", "mp4", opts)).toContain("0:a:0?");
+  });
+
+  it("HDR is tone mapped to BT.709, after scaling; audio outputs ignore it", () => {
+    const a = ffmpegArgs("i", "o.mp4", "mp4", { resolution: 720, quality: "media" }, "hlg");
+    const vf = a[a.indexOf("-vf") + 1]!;
+    expect(vf).toMatch(/^scale=.*zscale=tin=arib-std-b67.*tonemap=tonemap=mobius/);
+    expect(a[a.indexOf("-color_trc") + 1]).toBe("bt709");
+    expect(ffmpegArgs("i", "o.webm", "webm", opts, "pq").join(" ")).toContain("tin=smpte2084");
+    expect(ffmpegArgs("i", "o.mp3", "mp3", opts, "hlg")).not.toContain("-vf");
+    expect(ffmpegArgs("i", "o.mp4", "mp4", opts)).not.toContain("-vf");
   });
 
   it("quality changes the CRF", () => {

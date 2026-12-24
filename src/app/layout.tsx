@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { connection } from "next/server";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import "./globals.css";
 
@@ -24,7 +25,9 @@ export const viewport: Viewport = {
   viewportFit: "cover",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  // The CSP nonce changes on every request, so the page cannot be pre-rendered at build time
+  await connection();
   return (
     <html lang="es-CL" className={`${geist.variable} ${geistMono.variable} ${instrumentSerif.variable}`}>
       <body className="relative min-h-dvh font-sans">{children}</body>

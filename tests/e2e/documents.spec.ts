@@ -1,44 +1,16 @@
-import { test, expect, type Locator, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
-import { join } from "node:path";
+import { test, expect } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import { listZipEntries } from "../../src/lib/zip-inspect";
 import { FIXTURES } from "../../src/lib/test-fixtures";
+import { convertOne as convert, fixture as file, resultBytes } from "./helpers";
+import type { Page } from "@playwright/test";
 
 // Real files: python-docx, openpyxl, reportlab and LibreOffice (see tests/fixtures/docs)
-// Playwright compiles specs as CommonJS (no "type": "module"), so import.meta is unavailable;
-// it always runs from the repo root, where playwright.config.ts lives.
-const dir = join(process.cwd(), "tests", "fixtures", "docs");
-const fixture = (name: string) => ({ name, mimeType: "application/octet-stream", buffer: readFileSync(join(dir, name)) });
-
-/** Reads the generated file straight from its blob: URL (it does not depend on the download event). */
-async function resultBytes(page: Page, scope: Locator): Promise<Buffer> {
-  const href = await scope.getByRole("link", { name: "Descargar" }).getAttribute("href");
-  expect(href).toMatch(/^blob:/);
-  const arr = await page.evaluate(async (u) => Array.from(new Uint8Array(await (await fetch(u)).arrayBuffer())), href!);
-  return Buffer.from(arr);
-}
+const fixture = (name: string) => file(`docs/${name}`);
+const convertOne = (page: Page, name: string, output?: string) => convert(page, `docs/${name}`, output);
 const zipNames = async (buf: Buffer) =>
   (await listZipEntries(buf.length, async (a, b) => new Uint8Array(buf.subarray(a, b)))).map((e) => e.name);
 const pdfPages = async (buf: Buffer) => (await PDFDocument.load(buf)).getPageCount();
-
-async function convertOne(page: Page, file: string, output?: string) {
-  // If the conversion fails, show the app's message and the console errors instead of a bare timeout
-  const consoleErrors: string[] = [];
-  page.on("console", (m) => { if (m.type() === "error") consoleErrors.push(m.text()); });
-  page.on("pageerror", (e) => consoleErrors.push(String(e)));
-  await page.goto("/#documentos");
-  await page.getByTestId("doc-input").setInputFiles(fixture(file));
-  const item = page.getByTestId("doc-item");
-  await expect(item).toHaveAttribute("data-status", "ready");
-  if (output) await item.getByTestId("doc-output").selectOption(output);
-  await page.getByRole("button", { name: /^Convertir 1 archivo/ }).click();
-  await expect(item).toHaveAttribute("data-status", /^(done|error)$/, { timeout: 30_000 });
-  if ((await item.getAttribute("data-status")) === "error") {
-    throw new Error(`Conversion failed: ${await item.innerText()}\nConsole: ${consoleErrors.join(" | ") || "(none)"}`);
-  }
-  return item;
-}
 
 test.describe("Documents", () => {
   test("Word → HTML keeps heading, bold and accents", async ({ page }) => {
@@ -106,46 +78,56 @@ test.describe("Documents", () => {
     expect(txt).toContain("— Página 3 —");
   });
 
-  test("merges 2 PDFs (3 + 1 pages) in the list order", async ({ page }) => {
-    await page.goto("/#documentos");
-    await page.getByRole("radio", { name: /Unir PDFs/ }).click();
-    await page.getByTestId("doc-input").setInputFiles([fixture("tres-paginas.pdf"), fixture("una-pagina.pdf")]);
-    await expect(page.locator('[data-testid="doc-item"][data-status="ready"]')).toHaveCount(2);
-    await page.getByRole("button", { name: /^Unir 2 PDF/ }).click();
-    const result = page.getByTestId("combined-result");
+  test("PDFs and images into one PDF, in the list order", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles([
+      fixture("tres-paginas.pdf"),
+      fixture("una-pagina.pdf"),
+      { name: "a.png", mimeType: "image/png", buffer: Buffer.from(FIXTURES.png_37x21, "base64") },
+    ]);
+    await expect(page.locator('[data-testid="file-item"][data-status="ready"]')).toHaveCount(3);
+    await page.getByTestId("convert-to").selectOption("join-pdf");
+    await page.getByLabel("Hoja del PDF").selectOption("letter");
+    await page.getByRole("button", { name: "Subir a.png" }).click();
+    await page.getByRole("button", { name: "Subir a.png" }).click();
+    await page.getByRole("button", { name: /^Convertir 3 archivos a un solo PDF/ }).click();
+    const result = page.getByTestId("joined-result");
     await expect(result).toContainText("unidos.pdf", { timeout: 30_000 });
-    expect(await pdfPages(await resultBytes(page, result))).toBe(4);
+    const doc = await PDFDocument.load(await resultBytes(page, result));
+    expect(doc.getPageCount()).toBe(5);
+    // The image was moved to the first place: a landscape Letter page (792 pt wide)
+    expect(Math.round(doc.getPage(0).getWidth())).toBe(792);
+
+    // Changing one file undoes the joined PDF: it would no longer match the list
+    await page.getByRole("button", { name: "Quitar a.png" }).click();
+    await expect(result).toHaveCount(0);
   });
 
-  test("images → PDF: one page per image", async ({ page }) => {
-    await page.goto("/#documentos");
-    await page.getByRole("radio", { name: /Imágenes a PDF/ }).click();
-    await page.getByTestId("doc-input").setInputFiles([
-      { name: "a.png", mimeType: "image/png", buffer: Buffer.from(FIXTURES.png_37x21, "base64") },
-      { name: "b.jpg", mimeType: "image/jpeg", buffer: Buffer.from(FIXTURES.jpeg_64x48, "base64") },
-    ]);
-    await expect(page.locator('[data-testid="doc-item"][data-status="ready"]')).toHaveCount(2);
-    await page.getByRole("button", { name: /^Crear PDF con 2 imágenes/ }).click();
-    const result = page.getByTestId("combined-result");
-    await expect(result).toContainText("imagenes.pdf", { timeout: 30_000 });
-    expect(await pdfPages(await resultBytes(page, result))).toBe(2);
+  test("a single file cannot be joined: it says what is missing", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles(fixture("una-pagina.pdf"));
+    await page.getByTestId("file-output").selectOption("join-pdf");
+    await expect(page.getByText(/agrega al menos otro PDF o imagen/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Convertir/ })).toBeDisabled();
+  });
+
+  test("image → its own PDF", async ({ page }) => {
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles({ name: "b.jpg", mimeType: "image/jpeg", buffer: Buffer.from(FIXTURES.jpeg_64x48, "base64") });
+    const item = page.getByTestId("file-item");
+    await item.getByTestId("file-output").selectOption("to-pdf");
+    await page.getByRole("button", { name: /^Convertir 1 archivo a PDF/ }).click();
+    await expect(item).toHaveAttribute("data-status", "done", { timeout: 30_000 });
+    await expect(item).toContainText("b.pdf");
+    expect(await pdfPages(await resultBytes(page, item))).toBe(1);
   });
 
   test("rejects a zip bomb and unsupported formats with a clear message", async ({ page }) => {
-    await page.goto("/#documentos");
-    await page.getByTestId("doc-input").setInputFiles([fixture("bomba.docx"), fixture("presentacion.pptx")]);
-    const items = page.getByTestId("doc-item");
+    await page.goto("/");
+    await page.getByTestId("file-input").setInputFiles([fixture("bomba.docx"), fixture("presentacion.pptx")]);
+    const items = page.getByTestId("file-item");
     await expect(items.nth(0)).toHaveAttribute("data-status", "error");
     await expect(items.nth(0)).toContainText("zip bomb");
     await expect(items.nth(1)).toContainText("PPTX");
-  });
-
-  test("the tabs work with the keyboard and the URL", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.getByRole("tab", { name: "Imágenes" })).toHaveAttribute("aria-selected", "true");
-    await page.getByRole("tab", { name: "Imágenes" }).focus();
-    await page.keyboard.press("ArrowRight");
-    await expect(page.getByRole("tab", { name: "Documentos" })).toHaveAttribute("aria-selected", "true");
-    await expect(page).toHaveURL(/#documentos$/);
   });
 });
