@@ -6,14 +6,17 @@ import { formatBytes } from "@/lib/files";
 import { inspectAny } from "@/lib/inspect-file";
 import {
   FAMILY_LABEL, SOURCE_GROUPS, commonTarget, defaultTarget, engineOf, matchTarget, mergeTargetGroups, sourceFromId, sourceId,
-  sourceLabel, targetLabel, targetNote, targetShort, type Engine, type Source, type Target,
+  sourceLabel, sourceShort, targetLabel, targetNote, targetShort, type Engine, type Source, type Target,
 } from "@/lib/targets";
-import { BigSelect } from "./big-select";
 import { FileRow, type Item } from "./file-row";
+import { FormatPicker, type PickerGroup } from "./format-picker";
 import { SettingsPanel } from "./settings-panel";
-import { TargetOptions } from "./target-select";
 
 const ANY_FILE = "Cualquier archivo";
+const FROM_GROUPS: PickerGroup[] = [
+  { label: "", options: [{ value: "", label: ANY_FILE }] },
+  ...SOURCE_GROUPS.map((g) => ({ label: FAMILY_LABEL[g.family], options: g.sources.map((s) => ({ value: sourceId(s), label: sourceShort(s), hint: sourceLabel(s) })) })),
+];
 const ALL_SOURCES = SOURCE_GROUPS.flatMap((g) => g.sources);
 /** The ZIP is built in memory: with big videos it is better to download one by one. */
 const MAX_ZIP_BYTES = 1024 ** 3;
@@ -55,7 +58,7 @@ export function Converter() {
   const urlsRef = useRef(new Set<string>());
   const wantedRef = useRef<Target | null>(null); // latest choice, for files still being identified
   const inputRef = useRef<HTMLInputElement>(null);
-  const ids = { from: useId(), to: useId(), input: useId() };
+  const inputId = useId();
 
   // Cleanup: stop the workers and free memory when leaving the page
   useEffect(() => {
@@ -243,6 +246,11 @@ export function Converter() {
   const toValue = current ? offered.find((t) => commonTarget([t, current])) ?? "" : "";
 
   const noTarget = scope.length > 1 && !current ? "Varios formatos" : "Formato sugerido";
+  const toGroups: PickerGroup[] = [
+    ...(!from || toValue === "" ? [{ label: "", options: [{ value: "", label: noTarget }] }] : []),
+    // Short labels: the clarifications show up in the selector and in the notes once chosen
+    ...groups.map((g) => ({ label: g.label, options: g.targets.map((t) => ({ value: t, label: t === "join-pdf" ? targetLabel(t) : targetShort(t) })) })),
+  ];
 
   const targets = known.length > 0 ? [...new Set(known.map((it) => it.target!))] : wanted ? [wanted] : [];
   const hasImagesToPdf = known.length > 0
@@ -261,36 +269,26 @@ export function Converter() {
 
       <div className="rounded-[1.75rem] border border-ink bg-white/50 p-3 sm:rounded-[2rem] sm:p-5">
         {/* De → A */}
-        <div className="grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-4">
-          <BigSelect
-            id={ids.from}
+        <div className="relative grid grid-cols-1 items-end gap-3 sm:grid-cols-[1fr_auto_1fr] sm:gap-4">
+          <FormatPicker
             label="Convertir de"
             text={from ? sourceLabel(from) : ANY_FILE}
             value={from ? sourceId(from) : ""}
+            groups={FROM_GROUPS}
             disabled={running}
             onChange={changeFrom}
             testId="convert-from"
-          >
-            <option value="">{ANY_FILE}</option>
-            {SOURCE_GROUPS.map((g) => (
-              <optgroup key={g.family} label={FAMILY_LABEL[g.family]}>
-                {g.sources.map((s) => <option key={sourceId(s)} value={sourceId(s)}>{sourceLabel(s)}</option>)}
-              </optgroup>
-            ))}
-          </BigSelect>
-          <span aria-hidden className="hidden place-items-center self-end rounded-full bg-lover text-white sm:mb-2 sm:grid sm:size-10 sm:text-lg">→</span>
-          <BigSelect
-            id={ids.to}
+          />
+          <span aria-hidden className="hidden place-items-center self-end rounded-full bg-lover text-white sm:mb-1 sm:grid sm:size-10 sm:text-lg">→</span>
+          <FormatPicker
             label="A"
             text={toValue ? targetLabel(toValue) : noTarget}
             value={toValue}
+            groups={toGroups}
             disabled={running}
             onChange={(v) => changeTo((v || null) as Target | null)}
             testId="convert-to"
-          >
-            {(!from || toValue === "") && <option value="">{noTarget}</option>}
-            <TargetOptions groups={groups} />
-          </BigSelect>
+          />
         </div>
 
         {/* Dropzone: on a phone you cannot drag, so the whole zone opens the file picker */}
@@ -332,10 +330,10 @@ export function Converter() {
               </button>
               <span className="pointer-coarse:hidden"> · también puedes pegar con Ctrl/⌘ + V</span>
             </p>
-            <label htmlFor={ids.input} className="sr-only">Elegir archivos</label>
+            <label htmlFor={inputId} className="sr-only">Elegir archivos</label>
             <input
               ref={inputRef}
-              id={ids.input}
+              id={inputId}
               type="file"
               multiple
               disabled={running}

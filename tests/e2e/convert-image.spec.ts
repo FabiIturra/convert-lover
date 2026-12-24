@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { readFile } from "node:fs/promises";
 import { FIXTURES } from "../../src/lib/test-fixtures";
+import { pick } from "./helpers";
 
 const png = (key: keyof typeof FIXTURES) => Buffer.from(FIXTURES[key], "base64");
 
@@ -13,7 +14,7 @@ test.describe("Image conversion", () => {
       buffer: png("png_8x6_alpha"),
     });
 
-    await page.getByTestId("convert-to").selectOption("jpeg");
+    await pick(page, "convert-to", "jpeg");
     await page.getByRole("button", { name: /Convertir 1 archivo a JPG/ }).click();
 
     const item = page.getByTestId("file-item");
@@ -37,7 +38,7 @@ test.describe("Image conversion", () => {
       mimeType: "image/jpeg",
       buffer: png("jpeg_prog_300x200"),
     });
-    await page.getByTestId("convert-to").selectOption("png");
+    await pick(page, "convert-to", "png");
     await page.getByLabel("Tamaño máximo").selectOption({ label: "Miniatura · 512 px" });
     await page.getByRole("button", { name: /Convertir/ }).click();
     // 300×200 is under 512: never upscaled
@@ -62,7 +63,7 @@ test.describe("Image conversion", () => {
         mimeType: "image/jpeg",
         buffer: png("jpeg_64x48"),
       });
-      await page.getByTestId("convert-to").selectOption(format);
+      await pick(page, "convert-to", format);
       await page.getByRole("button", { name: new RegExp(`Convertir 1 archivo a ${label}`) }).click();
       const item = page.getByTestId("file-item");
       await expect(item).toHaveAttribute("data-status", "done", { timeout: 30_000 });

@@ -21,6 +21,21 @@ export async function resultBytes(page: Page, scope: Locator): Promise<Buffer> {
 export const optionValues = (select: Locator) =>
   select.locator("option").evaluateAll((o) => o.map((x) => (x as HTMLOptionElement).value));
 
+/** Opens one of the two main pickers ("De" / "A") and chooses a format. */
+export async function pick(page: Page, picker: "convert-from" | "convert-to", value: string) {
+  await page.getByTestId(picker).click();
+  await page.getByTestId(`${picker}-panel`).locator(`[role=option][data-value="${value}"]`).click();
+  await expect(page.getByTestId(`${picker}-panel`)).toHaveCount(0);
+}
+
+/** What a main picker offers right now. */
+export async function pickerValues(page: Page, picker: "convert-from" | "convert-to"): Promise<string[]> {
+  await page.getByTestId(picker).click();
+  const values = await page.getByTestId(`${picker}-panel`).getByRole("option").evaluateAll((o) => o.map((x) => (x as HTMLElement).dataset.value!));
+  await page.keyboard.press("Escape");
+  return values;
+}
+
 /** Adds one file, picks its output and converts. If it fails, shows the app's message and the console. */
 export async function convertOne(page: Page, path: string, output?: string, timeout = 30_000): Promise<Locator> {
   const consoleErrors: string[] = [];

@@ -1,31 +1,50 @@
 import { test, expect } from "@playwright/test";
 import { FIXTURES } from "../../src/lib/test-fixtures";
-import { fixture, optionValues } from "./helpers";
+import { fixture, optionValues, pick, pickerValues } from "./helpers";
 
 const jpg = (name = "foto.jpg") => ({ name, mimeType: "image/jpeg", buffer: Buffer.from(FIXTURES.jpeg_64x48, "base64") });
 
 test.describe("One converter for every file", () => {
   test("choosing the type leaves only the formats it can become", async ({ page }) => {
     await page.goto("/");
-    const from = page.getByTestId("convert-from"), to = page.getByTestId("convert-to");
-    await from.selectOption("audio:wav");
-    expect(await optionValues(to)).toEqual(["mp3", "m4a", "ogg", "flac"]);
-    await from.selectOption("document:docx");
-    expect(await optionValues(to)).toEqual(["docx-html", "docx-txt"]);
-    await from.selectOption("image:heic");
-    await expect(to).toHaveValue("jpeg");
-    expect(await optionValues(to)).not.toContain("mp4");
+    await pick(page, "convert-from", "audio:wav");
+    expect(await pickerValues(page, "convert-to")).toEqual(["mp3", "m4a", "ogg", "flac"]);
+    await pick(page, "convert-from", "document:docx");
+    expect(await pickerValues(page, "convert-to")).toEqual(["docx-html", "docx-txt"]);
+    await pick(page, "convert-from", "image:heic");
+    await expect(page.getByTestId("convert-to")).toHaveAttribute("data-value", "jpeg");
+    expect(await pickerValues(page, "convert-to")).not.toContain("mp4");
   });
 
-  // macOS draws the native menu with the font size of the <select>: a big one opens a giant list
-  test("the menus open at a normal size, and the chosen option is shown", async ({ page }) => {
+  // The native menu of macOS was a column of 30+ formats that covered the page and ran off the window
+  for (const [name, width, height] of [["side pane of the Claude app", 419, 600], ["small window", 620, 780], ["laptop", 1440, 900], ["short window", 1100, 620]] as const) {
+    test(`the format panel fits the ${name}, without scrolling inside`, async ({ page }) => {
+      await page.setViewportSize({ width, height });
+      await page.goto("/");
+      await page.getByTestId("convert-from").click();
+      const panel = page.getByTestId("convert-from-panel");
+      await expect(panel).toBeInViewport({ ratio: 1 });
+      const { inner, visible } = await panel.evaluate((el) => ({ inner: el.scrollHeight, visible: el.clientHeight }));
+      expect(inner).toBeLessThanOrEqual(visible);
+      await page.mouse.click(5, 5); // clicking outside closes it
+      await expect(panel).toHaveCount(0);
+    });
+  }
+
+  test("the picker works with the keyboard", async ({ page }) => {
     await page.goto("/");
-    for (const id of ["convert-from", "convert-to"]) {
-      expect(await page.getByTestId(id).evaluate((el) => getComputedStyle(el).fontSize)).toBe("16px");
-    }
-    await page.getByTestId("convert-from").selectOption("image:heic");
-    await expect(page.locator("span.font-display", { hasText: "HEIC (iPhone)" })).toBeVisible();
-    await expect(page.locator("span.font-display", { hasText: /^JPG$/ })).toBeVisible();
+    const from = page.getByTestId("convert-from");
+    await from.focus();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("w"); // WebP
+    await page.keyboard.press("ArrowRight"); // AVIF
+    await page.keyboard.press("Enter");
+    await expect(from).toHaveAttribute("data-value", "image:avif");
+    await expect(from).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("convert-from-panel")).toHaveCount(0);
+    await expect(from).toBeFocused();
   });
 
   test("a mixed list: each file offers its own valid formats, and all convert together", async ({ page }) => {
@@ -37,7 +56,7 @@ test.describe("One converter for every file", () => {
     expect(await optionValues(items.nth(3).getByTestId("file-output"))).toEqual(["mp3", "m4a", "ogg", "flac"]);
 
     // "PNG" reaches the photo and the PDF; the others cannot become PNG and stay as they were
-    await page.getByTestId("convert-to").selectOption("png");
+    await pick(page, "convert-to", "png");
     await expect(items.nth(0).getByTestId("file-output")).toHaveValue("png");
     await expect(items.nth(1).getByTestId("file-output")).toHaveValue("pdf-png");
     await expect(items.nth(2).getByTestId("file-output")).toHaveValue("md-html");
@@ -50,7 +69,7 @@ test.describe("One converter for every file", () => {
 
   test("the chosen format applies to files added later", async ({ page }) => {
     await page.goto("/");
-    await page.getByTestId("convert-to").selectOption("avif");
+    await pick(page, "convert-to", "avif");
     await page.getByTestId("file-input").setInputFiles(jpg());
     await expect(page.getByTestId("file-output")).toHaveValue("avif");
   });

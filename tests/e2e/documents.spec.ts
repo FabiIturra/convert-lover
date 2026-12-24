@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { PDFDocument } from "pdf-lib";
 import { listZipEntries } from "../../src/lib/zip-inspect";
 import { FIXTURES } from "../../src/lib/test-fixtures";
-import { convertOne as convert, fixture as file, resultBytes } from "./helpers";
+import { convertOne as convert, fixture as file, pick, resultBytes } from "./helpers";
 import type { Page } from "@playwright/test";
 
 // Real files: python-docx, openpyxl, reportlab and LibreOffice (see tests/fixtures/docs)
@@ -86,7 +86,7 @@ test.describe("Documents", () => {
       { name: "a.png", mimeType: "image/png", buffer: Buffer.from(FIXTURES.png_37x21, "base64") },
     ]);
     await expect(page.locator('[data-testid="file-item"][data-status="ready"]')).toHaveCount(3);
-    await page.getByTestId("convert-to").selectOption("join-pdf");
+    await pick(page, "convert-to", "join-pdf");
     await page.getByLabel("Hoja del PDF").selectOption("letter");
     await page.getByRole("button", { name: "Subir a.png" }).click();
     await page.getByRole("button", { name: "Subir a.png" }).click();
